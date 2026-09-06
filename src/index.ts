@@ -35,6 +35,11 @@ registerFeedbackAutomations();   // Feedback Requests
 registerComplaintAutomations();         // Complaint Notifications
 registerConversationAutomations();      // WhatsApp Inbox: conversation + status storage
 
+// Health check for UptimeRobot
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
 app.use('/api/v1', v1Routes);
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
