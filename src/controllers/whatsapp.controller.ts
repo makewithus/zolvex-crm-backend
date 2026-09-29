@@ -58,7 +58,7 @@ export const receiveWebhook = (req: Request, res: Response) => {
   try {
     if (!verifySignature(req)) {
       logger.warn('[WhatsAppWebhook] Invalid signature. Ignoring payload.');
-      // return; // Skip strict verification block in dev if needed, but we keep it
+      return; // SECURITY: Do not process payloads that fail HMAC-SHA256 verification
     }
 
     const body = req.body;
@@ -73,10 +73,24 @@ export const receiveWebhook = (req: Request, res: Response) => {
                 const name = contact?.profile?.name || 'WhatsApp User';
                 const phone = `+${message.from}`; // Meta sends it without '+'
                 const text = message.text.body;
-                
+
+                // --- ADDITIVE: Extract Meta Click-to-WhatsApp referral data ---
+                // Present only when the user arrived from a Meta Click-to-WhatsApp ad.
+                // Organic messages will have referral = undefined (handled gracefully downstream).
+                const referral = message.referral ?? null;
+                const wa_phone_number_id = value.metadata?.phone_number_id ?? null;
+                const first_message_at = message.timestamp
+                  ? new Date(parseInt(message.timestamp, 10) * 1000)
+                  : new Date();
+                // --- END ADDITIVE ---
+
                 logger.info(`[WhatsAppWebhook] Received message from ${phone}`);
                 // EXISTING: Triggers WhatsApp lead creation automation (unchanged)
-                eventBus.publish('WhatsApp.MessageReceived', { phone, name, text });
+                eventBus.publish('WhatsApp.MessageReceived', {
+                  phone, name, text,
+                  // Pass referral data alongside existing fields — additive only
+                  referral, wa_phone_number_id, first_message_at, first_wamid: message.id
+                });
                 // ADDITIVE: Triggers conversation storage automation (new, isolated)
                 eventBus.publish('WhatsApp.ConversationReceived', {
                   phone,

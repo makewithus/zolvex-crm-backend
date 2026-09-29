@@ -15,6 +15,7 @@ import { registerWhatsAppAutomations } from './automations/whatsappAutomations';
 import { registerFeedbackAutomations } from './automations/feedbackAutomations';
 import { registerComplaintAutomations } from './automations/complaintAutomations';
 import { registerConversationAutomations } from './automations/conversationAutomation';
+import { registerMetaCapiAutomations } from './automations/metaCapiAutomations';
 
 const app = express();
 
@@ -34,6 +35,7 @@ registerWhatsAppAutomations();   // Incoming WhatsApp messages
 registerFeedbackAutomations();   // Feedback Requests
 registerComplaintAutomations();         // Complaint Notifications
 registerConversationAutomations();      // WhatsApp Inbox: conversation + status storage
+registerMetaCapiAutomations();          // Meta Conversions API: attribution + CAPI events
 
 // Health check for UptimeRobot
 app.get('/health', (req, res) => {
@@ -50,7 +52,7 @@ app.listen(env.PORT, () => {
 
   // Start the background cron sweeper LAST — handlers must be registered first
   startCronSweeper();
-  
+
   // Phase 10: Start Notification Worker
   startNotificationWorker();
 });

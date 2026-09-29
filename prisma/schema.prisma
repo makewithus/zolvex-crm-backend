@@ -164,6 +164,7 @@ model Lead {
   history LeadHistory[]
   booking Booking?
   quotes  Quote[]
+  attribution LeadAttribution?  // Meta Ads attribution — additive, isolated
 }
 
 model LeadNote {
@@ -1204,4 +1205,94 @@ model Expense {
   @@index([expense_date])
   @@index([category])
   @@index([created_by])
+}
+
+// ----------------------------------------------------------------------
+// META ADS ATTRIBUTION — Additive module
+// Stores Click-to-WhatsApp referral data from Meta webhook.
+// Zero impact on Lead, Booking, Invoice, Payment, or Revenue models.
+// ----------------------------------------------------------------------
+
+model LeadAttribution {
+  id                  String    @id @default(uuid())
+
+  // 1:1 link to Lead — stored beside, not inside, the Lead model
+  lead_id             String    @unique
+  lead                Lead      @relation(fields: [lead_id], references: [id], onDelete: Cascade)
+
+  // Click-to-WhatsApp referral fields (from Meta webhook message.referral)
+  ctwa_clid           String?   // Meta's Click-to-WhatsApp identifier (primary attribution key)
+  meta_ad_id          String?   // source_id from referral — the Ad ID
+  meta_ad_name        String?   // Resolved asynchronously via Meta Graph API
+  meta_adset_id       String?
+  meta_adset_name     String?
+  meta_campaign_id    String?
+  meta_campaign_name  String?
+  source_url          String?   // The Facebook/Instagram ad URL
+  source_type         String?   // e.g. "ad", "post"
+  headline            String?   // Ad headline text
+
+  // WhatsApp identifiers
+  wa_phone_number_id  String?   // ZOLVEX's WhatsApp Phone Number ID that received the message
+  first_wamid         String?   // wamid of the first inbound message
+  first_message_at    DateTime? // Timestamp of first inbound message
+
+  // Resolution tracking
+  created_at          DateTime  @default(now())
+  resolved_at         DateTime? // Populated once campaign metadata is resolved from Graph API
+
+  @@index([lead_id])
+  @@index([ctwa_clid])
+  @@index([meta_ad_id])
+  @@index([meta_campaign_id])
+}
+
+// ----------------------------------------------------------------------
+// META CONVERSIONS API — Event queue for idempotency, retry and audit
+// Stores outbound CAPI events independently of Booking/Invoice/Payment.
+// A failed CAPI event must NEVER affect any CRM transaction.
+// ----------------------------------------------------------------------
+
+enum MetaCapiStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED   // e.g. no attribution exists for this lead
+}
+
+model MetaConversionEvent {
+  id              String          @id @default(uuid())
+
+  // What conversion happened
+  event_name      String          // "Lead", "InitiateCheckout", "Purchase"
+
+  // Idempotency — prevents duplicate CAPI events for the same lifecycle action
+  event_id        String          @unique   // e.g. "Lead:{lead_id}", "Purchase:{invoice_id}"
+
+  // Source reference (for debugging/linking back to CRM records)
+  reference_type  String          // "lead", "booking", "invoice"
+  reference_id    String          // The CRM record UUID
+
+  // Attribution carried forward from LeadAttribution
+  ctwa_clid       String?
+  lead_id         String?         // The originating lead for attribution chain
+
+  // Conversion value (only for revenue events)
+  value           Decimal?        @db.Decimal(10, 2)
+  currency        String          @default("INR")
+
+  // Lifecycle
+  status          MetaCapiStatus  @default(PENDING)
+  attempts        Int             @default(0)
+  max_attempts    Int             @default(3)
+  error           String?         // Last error message for diagnostics
+
+  sent_at         DateTime?
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
+
+  @@index([status])
+  @@index([reference_id])
+  @@index([event_id])
+  @@index([lead_id])
 }

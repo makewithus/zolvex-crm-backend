@@ -10,6 +10,7 @@ export interface ReportFilters {
   assigned_user_id?: string;
   customer_phone?: string;
   status?: string;
+  service_id?: string;   // Additive: filter revenue/bookings by service
 }
 
 // ----------------------------------------------------------------------
@@ -35,6 +36,18 @@ export const getRevenueSummary = async (filters: ReportFilters) => {
   };
   if (filters.city_id) where.city_id = filters.city_id;
   if (filters.customer_phone) where.customer_phone = filters.customer_phone;
+
+  // Additive service filter: resolve booking_ids for the given service,
+  // then filter invoices by those booking_ids.
+  // Existing calculation is UNCHANGED — this only adds an optional WHERE condition.
+  if (filters.service_id) {
+    const bookingsForService = await prisma.booking.findMany({
+      where: { service_id: filters.service_id },
+      select: { id: true }
+    });
+    const bookingIds = bookingsForService.map(b => b.id);
+    where.booking_id = { in: bookingIds };
+  }
 
   const aggregate = await prisma.invoice.aggregate({
     where,
