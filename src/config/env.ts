@@ -64,6 +64,10 @@ const sandboxSchema = baseSchema.extend({
   META_VERIFY_TOKEN:          z.string({ error: 'META_VERIFY_TOKEN is required for sandbox/production mode' }),
   META_APP_SECRET:            z.string({ error: 'META_APP_SECRET is required for sandbox/production mode' }),
 
+  // Meta Conversions API (CAPI)
+  META_CAPI_DATASET_ID:       z.string().optional(),
+  META_CAPI_TEST_CODE:        z.string().optional(),
+
   // Email
   SMTP_HOST:           z.string().optional(),
   SMTP_PORT:           z.string().optional(),
