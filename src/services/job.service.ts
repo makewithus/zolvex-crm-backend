@@ -218,9 +218,19 @@ export const transitionJobStatus = async (
     if (['Failed', 'NoAccess', 'CustomerNotAvailable'].includes(newStatus)) newBookingStatus = 'Pending'; // Returns to dispatch pool
 
     if (newBookingStatus !== job.booking.status) {
+      const bookingUpdateData: Prisma.BookingUpdateInput = {
+        status: newBookingStatus,
+        updated_by: userId,
+      };
+      const now = new Date();
+      if (newBookingStatus === 'Assigned') bookingUpdateData.assigned_at = now;
+      if (newBookingStatus === 'InProgress' && !job.booking.started_at) bookingUpdateData.started_at = now;
+      if (newBookingStatus === 'Completed') bookingUpdateData.completed_at = now;
+      if (newBookingStatus === 'Cancelled') bookingUpdateData.cancelled_at = now;
+
       await tx.booking.update({
         where: { id: job.booking_id },
-        data: { status: newBookingStatus, updated_by: userId }
+        data: bookingUpdateData,
       });
       await tx.bookingHistory.create({
         data: {

@@ -173,7 +173,7 @@ export const uploadJobPhotos = async (req: Request, res: Response) => {
     return sendSuccess(res, 400, 'No photos uploaded', null);
   }
 
-  const validCategories = ['Before', 'After', 'Other'];
+  const validCategories = ['Before', 'After', 'Inspection', 'Other'];
   const mediaCategory = validCategories.includes(category) ? category : 'Other';
 
   // Route every file through MediaService — controller has no knowledge of storage

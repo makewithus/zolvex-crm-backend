@@ -28,6 +28,15 @@ const buildDateFilter = (field: string, filters: ReportFilters) => {
 // FINANCIAL KPIs (Single Source of Truth)
 // ----------------------------------------------------------------------
 
+const resolveServiceBookingIds = async (serviceId?: string): Promise<string[] | undefined> => {
+  if (!serviceId) return undefined;
+  const bookingsForService = await prisma.booking.findMany({
+    where: { service_id: serviceId },
+    select: { id: true }
+  });
+  return bookingsForService.map(b => b.id);
+};
+
 export const getRevenueSummary = async (filters: ReportFilters) => {
   const where: Prisma.InvoiceWhereInput = {
     status: 'Issued',
@@ -36,16 +45,9 @@ export const getRevenueSummary = async (filters: ReportFilters) => {
   if (filters.city_id) where.city_id = filters.city_id;
   if (filters.customer_phone) where.customer_phone = filters.customer_phone;
 
-  // Additive service filter: resolve booking_ids for the given service,
-  // then filter invoices by those booking_ids.
-  // Existing calculation is UNCHANGED — this only adds an optional WHERE condition.
-  if (filters.service_id) {
-    const bookingsForService = await prisma.booking.findMany({
-      where: { service_id: filters.service_id },
-      select: { id: true }
-    });
-    const bookingIds = bookingsForService.map(b => b.id);
-    where.booking_id = { in: bookingIds };
+  const serviceBookingIds = await resolveServiceBookingIds(filters.service_id);
+  if (serviceBookingIds) {
+    where.booking_id = { in: serviceBookingIds };
   }
 
   const aggregate = await prisma.invoice.aggregate({
@@ -71,6 +73,11 @@ export const getOutstandingSummary = async (filters: ReportFilters) => {
   if (filters.city_id) where.city_id = filters.city_id;
   if (filters.customer_phone) where.customer_phone = filters.customer_phone;
 
+  const serviceBookingIds = await resolveServiceBookingIds(filters.service_id);
+  if (serviceBookingIds) {
+    where.booking_id = { in: serviceBookingIds };
+  }
+
   const aggregate = await prisma.invoice.aggregate({
     where,
     _sum: { balance_due: true },
@@ -91,6 +98,12 @@ export const getCollectionsSummary = async (filters: ReportFilters) => {
   // Reconcile: we want collections for the invoices issued in this period, not payments made in this period.
   const invoiceWhere: Prisma.InvoiceWhereInput = { ...buildDateFilter('issue_date', filters) };
   if (filters.city_id) invoiceWhere.city_id = filters.city_id;
+  if (filters.customer_phone) invoiceWhere.customer_phone = filters.customer_phone;
+
+  const serviceBookingIds = await resolveServiceBookingIds(filters.service_id);
+  if (serviceBookingIds) {
+    invoiceWhere.booking_id = { in: serviceBookingIds };
+  }
   
   if (Object.keys(invoiceWhere).length > 0) {
     where.invoice = invoiceWhere;
@@ -114,6 +127,12 @@ export const getGSTSummary = async (filters: ReportFilters) => {
     ...buildDateFilter('issue_date', filters)
   };
   if (filters.city_id) where.city_id = filters.city_id;
+  if (filters.customer_phone) where.customer_phone = filters.customer_phone;
+
+  const serviceBookingIds = await resolveServiceBookingIds(filters.service_id);
+  if (serviceBookingIds) {
+    where.booking_id = { in: serviceBookingIds };
+  }
 
   const aggregate = await prisma.invoice.aggregate({
     where,

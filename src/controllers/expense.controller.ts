@@ -191,7 +191,7 @@ export const uploadReceipt = async (req: any, res: Response, next: NextFunction)
     }
 
     const expense = await ExpenseService.attachReceipt(req.params.id, receipt_url ?? '');
-    res.json({ message: 'Expense deleted successfully' });
+    res.json({ success: true, data: expense, receipt_url, message: 'Receipt uploaded successfully' });
   } catch (err) {
     next(err);
   }

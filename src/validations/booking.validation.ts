@@ -8,8 +8,8 @@ export const getBookingsSchema = z.object({
     service_id: z.string().uuid().optional(),
     assigned_user_id: z.string().uuid().optional(),
     booking_id: z.string().optional(),
-    page: z.string().regex(/^\d+$/).transform(Number).optional(),
-    limit: z.string().regex(/^\d+$/).transform(Number).optional(),
+    page: z.string().regex(/^\d+$/).transform(Number).default(1),
+    limit: z.string().regex(/^\d+$/).transform(Number).default(10),
   })
 });
 

@@ -6,6 +6,7 @@ import { checkAvailability } from './technician-availability.service';
 import { eventBus } from '../events/eventBus';
 import { calculateGST } from '../utils/gst.util';
 import { getCompanyRegisteredState } from './settings.service';
+import { getDayBoundsInIST } from '../utils/timezone.util';
 
 function validateSlot(slot?: string) {
   if (!slot) return;
@@ -18,28 +19,20 @@ function validateSlot(slot?: string) {
   }
 }
 
-// Helper to generate a sequential Booking ID using a transaction
+// Helper to generate a sequential Booking ID safely inside a transaction
 async function generateBookingId(tx: Prisma.TransactionClient): Promise<string> {
-  const sequence = await tx.bookingSequence.update({
+  const sequence = await tx.bookingSequence.upsert({
     where: { id: 1 },
-    data: { value: { increment: 1 } },
+    update: { value: { increment: 1 } },
+    create: { id: 1, value: 1 },
   });
   return `BKG-${sequence.value.toString().padStart(6, '0')}`;
 }
 
-// Ensure the sequence exists
-async function ensureSequenceExists() {
-  const seq = await prisma.bookingSequence.findUnique({ where: { id: 1 } });
-  if (!seq) {
-    await prisma.bookingSequence.create({ data: { id: 1, value: 0 } });
-  }
-}
-
-// Call this once on startup or when the first booking is created
-ensureSequenceExists().catch(console.error);
-
 export const getBookings = async (filters: any) => {
-  const { status, city_id, customer_id, service_id, assigned_user_id, booking_id, date_from, date_to, page, limit } = filters;
+  const { status, city_id, customer_id, service_id, assigned_user_id, booking_id, date_from, date_to } = filters;
+  const page = Math.max(1, Number(filters.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(filters.limit) || 10));
   const where: Prisma.BookingWhereInput = {};
 
   if (status) where.status = status;
@@ -141,11 +134,8 @@ export const convertLeadToBooking = async (leadId: string, bookingData: any, use
       throw new AppError('The selected pricing rule is not valid for this City.', 400);
     }
 
-    // 3. Prevent Duplicate Booking (Same customer, same service, same date)
-    const startOfDay = new Date(bookingData.scheduled_date);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(startOfDay);
-    endOfDay.setDate(endOfDay.getDate() + 1);
+    // 3. Prevent Duplicate Booking (Same customer, same service, same calendar day in IST)
+    const { dayStart: startOfDay, dayEnd: endOfDay } = getDayBoundsInIST(bookingData.scheduled_date);
 
     const duplicateCheck = await tx.booking.findFirst({
       where: {
@@ -286,16 +276,14 @@ export const createBooking = async (data: any, userId: string) => {
       throw new AppError('The selected pricing rule is not valid for this City.', 400);
     }
 
-    // 3. BUG-G FIX: Duplicate booking protection (same customer + service + date, not cancelled/completed)
-    const bookingDate = new Date(data.scheduled_date);
-    const dayStart = new Date(bookingDate); dayStart.setUTCHours(0, 0, 0, 0);
-    const dayEnd   = new Date(bookingDate); dayEnd.setUTCHours(23, 59, 59, 999);
+    // 3. BUG-G FIX: Duplicate booking protection (same customer + service + IST date, not cancelled/completed)
+    const { dayStart, dayEnd } = getDayBoundsInIST(data.scheduled_date);
     const duplicate = await tx.booking.findFirst({
       where: {
         customer_id: customer.id,
         service_id: service.id,
         status: { notIn: ['Cancelled', 'Completed'] },
-        scheduled_date: { gte: dayStart, lte: dayEnd }
+        scheduled_date: { gte: dayStart, lt: dayEnd }
       }
     });
     if (duplicate) {

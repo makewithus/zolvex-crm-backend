@@ -172,12 +172,20 @@ export const generatePdf = async (req: Request, res: Response, next: NextFunctio
     doc.fillColor('#000000').font('Helvetica');
     if (invoice.items && invoice.items.length > 0) {
       invoice.items.forEach(item => {
+        if (y > 700) {
+          doc.addPage();
+          y = 50;
+        }
         doc.text(item.service_name, 60, y, { width: 210 });
         doc.text(item.quantity.toString(), 280, y);
         doc.text(`Rs. ${Number(item.unit_price).toFixed(2)}`, 320, y, { width: 70, align: 'right' });
         doc.text(`Rs. ${Number(item.line_total).toFixed(2)}`, 450, y, { width: 85, align: 'right' });
         y += 25;
       });
+    }
+    if (y > 560) {
+      doc.addPage();
+      y = 50;
     }
     
     doc.moveTo(50, y).lineTo(545, y).strokeColor('#e5e7eb').stroke();
@@ -225,6 +233,10 @@ export const generatePdf = async (req: Request, res: Response, next: NextFunctio
     doc.font('Helvetica-Bold');
     doc.text('Balance Due:', summaryX, y);
     doc.text(`Rs. ${Number(invoice.balance_due).toFixed(2)}`, 450, y, { align: 'right' });
+    y += 20;
+    if (y > 650) {
+      doc.addPage();
+    }
     
     // Footer
     const footerY = 700;

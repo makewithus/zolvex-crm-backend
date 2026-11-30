@@ -1,7 +1,6 @@
 import prisma from '../lib/prisma';
-import { AppError } from '../utils/AppError';
-import { startOfDay, addDays, getHours } from 'date-fns';
 import { BUSINESS_HOURS } from '../config/business-hours';
+import { getHourAndMinuteInTZ, getDayBoundsInIST } from '../utils/timezone.util';
 
 export const checkAvailability = async (
   userId: string,
@@ -24,14 +23,18 @@ export const checkAvailability = async (
     return { available: false, reason: 'Technician is not assigned to this city' };
   }
 
-  // 2. Working Hours — using Intl.DateTimeFormat to correctly handle the configured timezone
-  const getHourInTZ = (d: Date) => parseInt(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: BUSINESS_HOURS.TIMEZONE }).format(d), 10);
-  
-  const startHour = getHourInTZ(startTime);
+  // 2. Working Hours — compare both hour and minute in configured timezone (IST)
+  const { hour: startHour, minute: startMinute } = getHourAndMinuteInTZ(startTime, BUSINESS_HOURS.TIMEZONE);
   const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
-  const endHour = getHourInTZ(endTime);
-  
-  if (startHour < BUSINESS_HOURS.START_HOUR || endHour > BUSINESS_HOURS.END_HOUR || (endHour === BUSINESS_HOURS.END_HOUR && endTime.getMinutes() > 0)) {
+  const { hour: endHour, minute: endMinute } = getHourAndMinuteInTZ(endTime, BUSINESS_HOURS.TIMEZONE);
+
+  if (
+    startHour < BUSINESS_HOURS.START_HOUR ||
+    (startHour === BUSINESS_HOURS.END_HOUR && startMinute > 0) ||
+    startHour > BUSINESS_HOURS.END_HOUR ||
+    endHour > BUSINESS_HOURS.END_HOUR ||
+    (endHour === BUSINESS_HOURS.END_HOUR && endMinute > 0)
+  ) {
     return { available: false, reason: `Job falls outside of business hours (${BUSINESS_HOURS.START_HOUR}:00 - ${BUSINESS_HOURS.END_HOUR}:00 ${BUSINESS_HOURS.TIMEZONE})` };
   }
 
@@ -54,10 +57,8 @@ export const checkAvailability = async (
     return { available: false, reason: 'Technician has an overlapping job during this time slot', conflict: true };
   }
 
-  // 4. Staff Availability / Leaves / Workload (Phase 5 Extension)
-  // Check the StaffAvailability table for holidays or capacity limits
-  const localStartOfDay = startOfDay(startTime);
-  const localEndOfDay = addDays(localStartOfDay, 1);
+  // 4. Staff Availability / Leaves / Workload (IST calendar day boundaries + live job count)
+  const { dayStart: localStartOfDay, dayEnd: localEndOfDay } = getDayBoundsInIST(startTime);
 
   const availabilityRecord = await prisma.staffAvailability.findFirst({
     where: {
@@ -70,8 +71,19 @@ export const checkAvailability = async (
     if (!availabilityRecord.is_available) {
       return { available: false, reason: 'Technician is on leave or unavailable on this day' };
     }
-    if (availabilityRecord.daily_job_limit && availabilityRecord.jobs_assigned >= availabilityRecord.daily_job_limit) {
-      return { available: false, reason: 'Technician has reached their daily job limit' };
+    if (availabilityRecord.daily_job_limit) {
+      const activeJobsToday = await prisma.job.count({
+        where: {
+          assigned_user_id: userId,
+          id: excludeJobId ? { not: excludeJobId } : undefined,
+          scheduled_start: { gte: localStartOfDay, lt: localEndOfDay },
+          status: { notIn: ['Cancelled', 'Failed', 'NoAccess', 'CustomerNotAvailable'] },
+        }
+      });
+      const effectiveAssigned = Math.max(availabilityRecord.jobs_assigned || 0, activeJobsToday);
+      if (effectiveAssigned >= availabilityRecord.daily_job_limit) {
+        return { available: false, reason: 'Technician has reached their daily job limit' };
+      }
     }
   }
 

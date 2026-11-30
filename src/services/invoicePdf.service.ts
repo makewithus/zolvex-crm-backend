@@ -112,6 +112,10 @@ export const generateAndUploadInvoicePdf = async (invoice_id: string): Promise<s
       doc.fillColor('#000000').font('Helvetica');
       if (invoice.items?.length > 0) {
         invoice.items.forEach(item => {
+          if (y > 700) {
+            doc.addPage();
+            y = 50;
+          }
           doc.text(item.service_name, 60, y, { width: 210 });
           doc.text(item.quantity.toString(), 280, y);
           doc.text(`Rs. ${Number(item.unit_price).toFixed(2)}`, 320, y, { width: 70, align: 'right' });
@@ -119,18 +123,32 @@ export const generateAndUploadInvoicePdf = async (invoice_id: string): Promise<s
           y += 25;
         });
       }
+      if (y > 560) {
+        doc.addPage();
+        y = 50;
+      }
       doc.moveTo(50, y).lineTo(545, y).strokeColor('#e5e7eb').stroke();
       const summaryX = 350;
       y += 15;
       doc.text('Subtotal:', summaryX, y);
       doc.text(`Rs. ${Number(invoice.base_amount).toFixed(2)}`, 450, y, { align: 'right' });
       y += 20;
+      if (Number(invoice.discount_amount) > 0) {
+        doc.text('Discount:', summaryX, y);
+        doc.text(`- Rs. ${Number(invoice.discount_amount).toFixed(2)}`, 450, y, { align: 'right' });
+        y += 20;
+      }
       doc.text(`CGST (${Number(invoice.cgst_percent)}%):`, summaryX, y);
       doc.text(`Rs. ${Number(invoice.cgst_amount).toFixed(2)}`, 450, y, { align: 'right' });
       y += 20;
       doc.text(`SGST (${Number(invoice.sgst_percent)}%):`, summaryX, y);
       doc.text(`Rs. ${Number(invoice.sgst_amount).toFixed(2)}`, 450, y, { align: 'right' });
       y += 20;
+      if (Number(invoice.igst_percent) > 0) {
+        doc.text(`IGST (${Number(invoice.igst_percent)}%):`, summaryX, y);
+        doc.text(`Rs. ${Number(invoice.igst_amount).toFixed(2)}`, 450, y, { align: 'right' });
+        y += 20;
+      }
       doc.moveTo(summaryX, y).lineTo(545, y).strokeColor('#e5e7eb').stroke();
       y += 10;
       doc.font('Helvetica-Bold').fontSize(12);
@@ -140,6 +158,10 @@ export const generateAndUploadInvoicePdf = async (invoice_id: string): Promise<s
       doc.font('Helvetica').fontSize(10);
       doc.text('Balance Due:', summaryX, y);
       doc.text(`Rs. ${Number(invoice.balance_due).toFixed(2)}`, 450, y, { align: 'right' });
+      y += 20;
+      if (y > 650) {
+        doc.addPage();
+      }
       // Footer
       const footerY = 700;
       doc.moveTo(50, footerY).lineTo(545, footerY).strokeColor('#e5e7eb').stroke();
