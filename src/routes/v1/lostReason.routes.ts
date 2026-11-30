@@ -9,6 +9,6 @@ import { catchAsync } from '../../utils/catchAsync';
 const router = Router();
 router.use(protect);
 router.get('/', catchAsync(getLostReasons));
-router.post('/', validateRequest(createLostReasonSchema), catchAsync(createLostReason));
+router.post('/', authorize('Super Admin', 'City Manager', 'Support Agent'), validateRequest(createLostReasonSchema), catchAsync(createLostReason));
 
 export default router;

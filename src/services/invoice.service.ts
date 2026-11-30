@@ -263,13 +263,18 @@ export const getInvoiceById = async (id: string) => {
   return invoice;
 };
 
-export const getCustomerLedger = async (customerId: string) => {
+export const getCustomerLedger = async (customerId: string, cityId?: string) => {
   // Finds invoices by joining customer phone
   const customer = await prisma.customer.findUnique({ where: { id: customerId } });
   if (!customer) throw new AppError('Customer not found', 404);
 
+  const where: any = { customer_phone: customer.phone };
+  if (cityId) {
+    where.city_id = cityId;
+  }
+
   const invoices = await prisma.invoice.findMany({
-    where: { customer_phone: customer.phone },
+    where,
     orderBy: { created_at: 'desc' },
     include: { items: true }
   });

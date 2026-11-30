@@ -3,13 +3,22 @@ import * as paymentService from '../services/payment.service';
 import PDFDocument from 'pdfkit';
 import { AppError } from '../utils/AppError';
 
+const assertPaymentCityAccess = (user: any, cityId?: string | null) => {
+  if (user?.role === 'City Manager' && (!user.cityId || cityId !== user.cityId)) {
+    throw new AppError('Forbidden: Payment is outside your city', 403);
+  }
+};
+
 export const recordPayment = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = (req as any).user;
+    const allowedCityId = user?.role === 'City Manager' ? (user.cityId || '__NO_CITY__') : undefined;
     const payment = await paymentService.recordPayment(
       req.body,
-      (req as any).user.id,
-      (req as any).user.role,
-      req.ip
+      user.id,
+      user.role,
+      req.ip,
+      allowedCityId
     );
     res.status(201).json({ success: true, data: payment });
   } catch (error) {
@@ -19,10 +28,14 @@ export const recordPayment = async (req: Request, res: Response, next: NextFunct
 
 export const getPayments = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = (req as any).user;
     const { invoice_id, customer_id } = req.query;
     const filters: any = {};
     if (invoice_id) filters.invoice_id = invoice_id as string;
     if (customer_id) filters.customer_id = customer_id as string;
+    if (user?.role === 'City Manager') {
+      filters.city_id = user.cityId || '__NO_CITY__';
+    }
     
     const payments = await paymentService.getPayments(filters);
     res.json({ success: true, data: payments });
@@ -34,6 +47,7 @@ export const getPayments = async (req: Request, res: Response, next: NextFunctio
 export const getPaymentById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const payment = await paymentService.getPaymentById(req.params.id as string);
+    assertPaymentCityAccess((req as any).user, (payment as any).invoice?.city_id);
     res.json({ success: true, data: payment });
   } catch (error) {
     next(error);
@@ -49,6 +63,7 @@ export const downloadReceipt = async (req: Request, res: Response, next: NextFun
     if (!invoice) {
       throw new AppError('Associated invoice not found', 404);
     }
+    assertPaymentCityAccess((req as any).user, invoice.city_id);
 
     const doc = new PDFDocument({ margin: 50, size: 'A4' });
     

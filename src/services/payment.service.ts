@@ -19,7 +19,7 @@ export const recordPayment = async (data: {
   payment_metadata?: any;
   notes?: string;
   reason?: string;
-}, userId: string, userRole: string, ipAddress?: string) => {
+}, userId: string, userRole: string, ipAddress?: string, allowedCityId?: string) => {
   const payment = await prisma.$transaction(async (tx) => {
     // 1. Verify and Lock Invoice (Prevents concurrent race conditions)
     const lockedInvoice = await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${data.invoice_id} FOR UPDATE`;
@@ -30,6 +30,9 @@ export const recordPayment = async (data: {
     });
 
     if (!invoice) throw new AppError('Invoice not found', 404);
+    if (allowedCityId && invoice.city_id !== allowedCityId) {
+      throw new AppError('Forbidden: Invoice is outside your city', 403);
+    }
 
     // Fetch booking to get customer_id
     const booking = await tx.booking.findUnique({
@@ -133,9 +136,16 @@ export const recordPayment = async (data: {
   return payment;
 };
 
-export const getPayments = async (filters: { invoice_id?: string; customer_id?: string }) => {
+export const getPayments = async (filters: { invoice_id?: string; customer_id?: string; city_id?: string }) => {
+  const where: Prisma.PaymentWhereInput = {};
+  if (filters.invoice_id) where.invoice_id = filters.invoice_id;
+  if (filters.customer_id) where.customer_id = filters.customer_id;
+  if (filters.city_id) {
+    where.invoice = { city_id: filters.city_id };
+  }
+
   return prisma.payment.findMany({
-    where: filters,
+    where,
     orderBy: { created_at: 'desc' },
     include: {
       user: { select: { name: true } },

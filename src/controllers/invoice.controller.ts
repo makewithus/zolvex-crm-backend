@@ -6,12 +6,23 @@ import * as settingsService from '../services/settings.service';
 
 const prisma = new PrismaClient();
 
+const assertInvoiceCityAccess = (user: any, cityId?: string | null) => {
+  if (user?.role === 'City Manager' && (!user.cityId || cityId !== user.cityId)) {
+    throw new AppError('Forbidden: Invoice is outside your city', 403);
+  }
+};
+
 export const getInvoices = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = (req as any).user;
     const { status, city_id } = req.query;
     const filters: any = {};
     if (status) filters.status = status as string;
-    if (city_id) filters.city_id = city_id as string;
+    if (user?.role === 'City Manager') {
+      filters.city_id = user.cityId || '__NO_CITY__';
+    } else if (city_id) {
+      filters.city_id = city_id as string;
+    }
 
     const invoices = await invoiceService.getInvoices(filters);
     res.json({ success: true, data: invoices });
@@ -23,6 +34,7 @@ export const getInvoices = async (req: Request, res: Response, next: NextFunctio
 export const getInvoiceById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const invoice = await invoiceService.getInvoiceById(req.params.id as string);
+    assertInvoiceCityAccess((req as any).user, invoice.city_id);
     res.json({ success: true, data: invoice });
   } catch (error) {
     next(error);
@@ -31,15 +43,26 @@ export const getInvoiceById = async (req: Request, res: Response, next: NextFunc
 
 export const createInvoiceFromBooking = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = (req as any).user;
     const { issue_date, due_date } = req.body;
     const bookingId = req.params.bookingId;
+
+    if (user?.role === 'City Manager') {
+      const bookingCheck = await prisma.booking.findUnique({
+        where: { id: bookingId as string },
+        select: { city_id: true }
+      });
+      if (bookingCheck && (!user.cityId || bookingCheck.city_id !== user.cityId)) {
+        throw new AppError('Forbidden: Booking is outside your city', 403);
+      }
+    }
     
     const parsedIssueDate = issue_date ? new Date(issue_date) : undefined;
     const parsedDueDate = due_date ? new Date(due_date) : undefined;
     
     const invoice = await invoiceService.generateInvoiceFromBooking(
       bookingId as string,
-      (req as any).user.id,
+      user.id,
       parsedIssueDate,
       parsedDueDate
     );
@@ -52,12 +75,19 @@ export const createInvoiceFromBooking = async (req: Request, res: Response, next
 
 export const updateInvoiceStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = (req as any).user;
     const { status, reason } = req.body;
+
+    if (user?.role === 'City Manager') {
+      const existing = await invoiceService.getInvoiceById(req.params.id as string);
+      assertInvoiceCityAccess(user, existing.city_id);
+    }
+
     const invoice = await invoiceService.updateInvoiceStatus(
       req.params.id as string, 
       status, 
-      (req as any).user.id,
-      (req as any).user.role,
+      user.id,
+      user.role,
       reason
     );
     res.json({ success: true, data: invoice });
@@ -68,7 +98,9 @@ export const updateInvoiceStatus = async (req: Request, res: Response, next: Nex
 
 export const getCustomerInvoices = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const ledger = await invoiceService.getCustomerLedger(req.params.id as string);
+    const user = (req as any).user;
+    const cityId = user?.role === 'City Manager' ? (user.cityId || '__NO_CITY__') : undefined;
+    const ledger = await invoiceService.getCustomerLedger(req.params.id as string, cityId);
     res.json({ success: true, data: ledger });
   } catch (error) {
     next(error);
@@ -78,6 +110,7 @@ export const getCustomerInvoices = async (req: Request, res: Response, next: Nex
 export const generatePdf = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const invoice = await invoiceService.getInvoiceById(req.params.id as string);
+    assertInvoiceCityAccess((req as any).user, invoice.city_id);
     const booking = await prisma.booking.findUnique({ where: { id: invoice.booking_id } });
     const settings = await settingsService.getAllSettings();
 

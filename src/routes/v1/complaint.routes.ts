@@ -28,13 +28,13 @@ router.post(
 
 router.post(
   '/:id/start',
-  authorize('Super Admin', 'City Manager', 'Technician', 'Support Agent'),
+  authorize('Super Admin', 'City Manager', 'Field Staff', 'Technician', 'Support Agent'),
   ComplaintController.startComplaint
 );
 
 router.post(
   '/:id/resolve',
-  authorize('Super Admin', 'City Manager', 'Technician', 'Support Agent'),
+  authorize('Super Admin', 'City Manager', 'Field Staff', 'Technician', 'Support Agent'),
   ComplaintController.resolveComplaint
 );
 
@@ -53,7 +53,7 @@ router.post(
 // [ADDITIVE] POST /:id/notes — Progress notes; does NOT affect workflow or status
 router.post(
   '/:id/notes',
-  authorize('Super Admin', 'City Manager', 'Technician', 'Support Agent'),
+  authorize('Super Admin', 'City Manager', 'Field Staff', 'Technician', 'Support Agent'),
   ComplaintController.addNote
 );
 

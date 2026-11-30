@@ -47,7 +47,12 @@ export const getBookings = async (filters: any) => {
   if (city_id) where.city_id = city_id;
   if (customer_id) where.customer_id = customer_id;
   if (service_id) where.service_id = service_id;
-  if (assigned_user_id) where.assigned_user_id = assigned_user_id;
+  if (assigned_user_id) {
+    where.OR = [
+      { assigned_user_id },
+      { job: { assigned_user_id } }
+    ];
+  }
   if (booking_id) where.booking_id = { contains: booking_id, mode: 'insensitive' };
 
   if (date_from || date_to) {
@@ -88,6 +93,7 @@ export const getBookingById = async (id: string) => {
       customer: true,
       service: true,
       city: true,
+      job: { select: { id: true, job_id: true, status: true, assigned_user_id: true } },
       assignedUser: { select: { id: true, name: true } },
       history: { orderBy: { changed_at: 'desc' } }
     }

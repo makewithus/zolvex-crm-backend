@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import * as jobService from '../services/job.service';
 import * as dispatchService from '../services/dispatch.service';
 import { sendSuccess } from '../utils/response.util';
+import { AppError } from '../utils/AppError';
 
 export const getJobs = async (req: Request, res: Response) => {
   const user = (req as any).user;
@@ -9,17 +10,27 @@ export const getJobs = async (req: Request, res: Response) => {
   const filters: any = { ...req.query };
   
   // Enforce RBAC filtering
-  if (user.role === 'Field Staff') {
+  if (user.role === 'Field Staff' || user.role === 'Technician') {
     filters.assigned_user_id = user.id;
+  } else if (user.role === 'City Manager') {
+    filters.city_id = user.cityId || '__NO_CITY__';
   }
-  // (City Manager filtering would go here, checking joined booking city_id)
 
   const jobs = await jobService.getJobs(filters);
   sendSuccess(res, 200, 'Jobs retrieved', jobs);
 };
 
 export const getJobById = async (req: Request, res: Response) => {
+  const user = (req as any).user;
   const job = await jobService.getJobById(req.params.id as string);
+
+  if ((user.role === 'Field Staff' || user.role === 'Technician') && job.assigned_user_id !== user.id) {
+    throw new AppError('Forbidden: Job is not assigned to you', 403);
+  }
+  if (user.role === 'City Manager' && (!user.cityId || job.booking?.city_id !== user.cityId)) {
+    throw new AppError('Forbidden: Job is outside your city', 403);
+  }
+
   sendSuccess(res, 200, 'Job retrieved', job);
 };
 
@@ -51,6 +62,13 @@ export const updateJobStatus = async (req: Request, res: Response) => {
 export const assignJob = async (req: Request, res: Response) => {
   const user = (req as any).user;
   const { assigned_user_id, version_token, override_conflict } = req.body;
+
+  if (user.role === 'City Manager') {
+    const existingJob = await jobService.getJobById(req.params.id as string);
+    if (!user.cityId || existingJob.booking?.city_id !== user.cityId) {
+      throw new AppError('Forbidden: Cannot assign job outside your city', 403);
+    }
+  }
   
   await dispatchService.assignTechnician(req.params.id as string, assigned_user_id, user.id, version_token, override_conflict);
   sendSuccess(res, 200, 'Job assigned successfully', {});
@@ -59,6 +77,13 @@ export const assignJob = async (req: Request, res: Response) => {
 export const rescheduleJob = async (req: Request, res: Response) => {
   const user = (req as any).user;
   const { new_scheduled_start, version_token } = req.body;
+
+  if (user.role === 'City Manager') {
+    const existingJob = await jobService.getJobById(req.params.id as string);
+    if (!user.cityId || existingJob.booking?.city_id !== user.cityId) {
+      throw new AppError('Forbidden: Cannot reschedule job outside your city', 403);
+    }
+  }
   
   await dispatchService.rescheduleJob(req.params.id as string, new_scheduled_start, user.id, version_token);
   sendSuccess(res, 200, 'Job rescheduled successfully', {});
@@ -76,9 +101,9 @@ export const getCalendarJobs = async (req: Request, res: Response) => {
   if (status) filters.status = status;
   if (assigned_user_id) filters.assigned_user_id = assigned_user_id;
 
-  // RBAC for City Manager
-  if (user.role === 'City Manager' && user.city_id) {
-    filters.city_id = user.city_id;
+  // RBAC for City Manager (JWT encodes cityId in camelCase)
+  if (user.role === 'City Manager') {
+    filters.city_id = user.cityId || '__NO_CITY__';
   } else if (city_id) {
     filters.city_id = city_id as string;
   }

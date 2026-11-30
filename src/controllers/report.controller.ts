@@ -7,13 +7,13 @@ const getFilters = (req: Request) => {
   const user = (req as any).user;
   const filters: reportService.ReportFilters = { ...req.query };
 
-  // RBAC Enforcement: City Managers are locked to their own city
-  if (user.role === 'City Manager' && user.city_id) {
-    filters.city_id = user.city_id;
+  // RBAC Enforcement: City Managers are locked to their own city (JWT stores cityId)
+  if (user.role === 'City Manager') {
+    filters.city_id = user.cityId || '__NO_CITY__';
   }
 
   // Field Staff should technically not access these routes, but if they do:
-  if (user.role === 'Field Staff') {
+  if (user.role === 'Field Staff' || user.role === 'Technician') {
     filters.assigned_user_id = user.id;
   }
 

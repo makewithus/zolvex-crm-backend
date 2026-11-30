@@ -15,8 +15,8 @@ todayStart.setUTCHours(0, 0, 0, 0);
 const todayEnd = new Date(now);
 todayEnd.setUTCHours(23, 59, 59, 999);
 
-// Technician: see only their assigned jobs
-if (role === 'Technician' && userId) {
+// Field Staff / Technician: see only their assigned jobs
+if ((role === 'Field Staff' || role === 'Technician') && userId) {
   const [assignedJobs, jobsToday, pendingJobs, completedJobs, upcomingJobs] = await Promise.all([
     prisma.job.count({
       where: {
@@ -58,44 +58,6 @@ if (role === 'Technician' && userId) {
     pending_jobs: pendingJobs,
     completed_jobs: completedJobs,
     upcoming_jobs: upcomingJobs,
-  };
-}
-
-// Field Staff: see only their assigned operational data
-if (role === 'Field Staff' && userId) {
-  const [assignedJobs, jobsToday, pendingJobs, completedJobs] = await Promise.all([
-    prisma.job.count({
-      where: {
-        assigned_user_id: userId,
-        status: { notIn: ['Cancelled', 'Completed'] }
-      }
-    }),
-    prisma.job.count({
-      where: {
-        assigned_user_id: userId,
-        scheduled_start: { gte: todayStart, lte: todayEnd },
-        status: { not: 'Cancelled' }
-      }
-    }),
-    prisma.job.count({
-      where: {
-        assigned_user_id: userId,
-        status: 'Pending'
-      }
-    }),
-    prisma.job.count({
-      where: {
-        assigned_user_id: userId,
-        status: 'Completed'
-      }
-    }),
-  ]);
-
-  return {
-    assigned_jobs: assignedJobs,
-    jobs_today: jobsToday,
-    pending_jobs: pendingJobs,
-    completed_jobs: completedJobs,
   };
 }
 

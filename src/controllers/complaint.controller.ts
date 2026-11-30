@@ -59,9 +59,9 @@ export class ComplaintController {
 
       // RBAC filtering
       if (user.role === 'City Manager') {
-        bookingCondition.city_id = user.cityId;
+        bookingCondition.city_id = user.cityId || '__NO_CITY__';
         hasBookingCondition = true;
-      } else if (user.role === 'Technician' || user.role === 'Support Agent') {
+      } else if (['Field Staff', 'Technician', 'Support Agent'].includes(user.role)) {
         whereClause.assigned_to = user.id;
       }
 
@@ -108,18 +108,21 @@ export class ComplaintController {
       // RBAC check
       const user = req.user!;
       if (user.role === 'City Manager') {
+         if (!user.cityId) {
+           return res.status(403).json({ error: 'Forbidden: Out of city' });
+         }
          // Fetch if this customer has any bookings in the CM's city
          const hasBookingInCity = await prisma.booking.findFirst({
-           where: { customer_id: complaint.customer_id, city_id: user.cityId! }
+           where: { customer_id: complaint.customer_id, city_id: user.cityId }
          });
          const hasLeadInCity = await prisma.lead.findFirst({
-           where: { customer_id: complaint.customer_id, city_id: user.cityId! }
+           where: { customer_id: complaint.customer_id, city_id: user.cityId }
          });
          
          if (!hasBookingInCity && !hasLeadInCity) {
              return res.status(403).json({ error: 'Forbidden: Out of city' });
          }
-      } else if (user.role === 'Technician' || user.role === 'Support Agent') {
+      } else if (['Field Staff', 'Technician', 'Support Agent'].includes(user.role)) {
          if (complaint.assigned_to !== user.id) {
              return res.status(403).json({ error: 'Forbidden: Not assigned to you' });
          }
@@ -159,7 +162,7 @@ export class ComplaintController {
   static async startComplaint(req: any, res: Response) {
     try {
       const user = req.user!;
-      if (['Technician', 'Support Agent'].includes(user.role)) {
+      if (['Field Staff', 'Technician', 'Support Agent'].includes(user.role)) {
         const existing = await prisma.complaint.findUniqueOrThrow({ where: { id: req.params.id } });
         if (existing.assigned_to !== user.id) return res.status(403).json({ error: 'Forbidden: Not assigned to you' });
       }
@@ -180,7 +183,7 @@ export class ComplaintController {
       if (error) return res.status(400).json({ error: error.details[0].message });
 
       const user = req.user!;
-      if (['Technician', 'Support Agent'].includes(user.role)) {
+      if (['Field Staff', 'Technician', 'Support Agent'].includes(user.role)) {
         const existing = await prisma.complaint.findUniqueOrThrow({ where: { id: req.params.id } });
         if (existing.assigned_to !== user.id) return res.status(403).json({ error: 'Forbidden: Not assigned to you' });
       }
@@ -234,7 +237,7 @@ export class ComplaintController {
       if (!note || !note.trim()) return res.status(400).json({ error: 'note is required' });
 
       const user = req.user!;
-      if (['Technician', 'Support Agent'].includes(user.role)) {
+      if (['Field Staff', 'Technician', 'Support Agent'].includes(user.role)) {
         const existing = await prisma.complaint.findUniqueOrThrow({ where: { id: req.params.id } });
         if (existing.assigned_to !== user.id) return res.status(403).json({ error: 'Forbidden: Not assigned to you' });
       }
