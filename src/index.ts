@@ -24,7 +24,11 @@ app.use(cors({
   origin: env.FRONTEND_URL.split(','),
   credentials: true,
 }));
-app.use(express.json());
+app.use(express.json({
+  verify: (req: any, _res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(morgan('dev'));
 
 // Register automation handlers BEFORE any routes so events published during

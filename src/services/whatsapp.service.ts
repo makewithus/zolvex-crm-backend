@@ -1,5 +1,6 @@
 import { PrismaClient, ThreadStatus, MessageDirection, MessageStatus } from '@prisma/client';
 import { logger } from '../utils/logger';
+import { getPhoneLookupCandidates } from '../utils/phone.util';
 
 const prisma = new PrismaClient();
 
@@ -9,43 +10,81 @@ const prisma = new PrismaClient();
  */
 
 /**
- * Finds the customer_id from the Customer table using phone number.
+ * Finds the customer_id from the Customer table using normalized phone lookup candidates.
  * Returns null if no customer exists yet (lead may not be created yet).
  */
 const resolveCustomerId = async (phone: string): Promise<string | null> => {
+  const candidates = getPhoneLookupCandidates(phone);
+  if (candidates.length === 0) return null;
+
   const customer = await prisma.customer.findFirst({
-    where: { phone },
+    where: { phone: { in: candidates } },
+    orderBy: { created_at: 'asc' },
     select: { id: true }
   });
   return customer?.id ?? null;
 };
 
 /**
- * Gets an existing open/assigned thread by customer_id (preferred) or phone (fallback).
- * Auto-reopens a RESOLVED thread if a new inbound message arrives.
+ * Links any existing unlinked WhatsApp threads for a phone number to its resolved Customer ID.
+ * Safe against async race conditions between lead creation and conversation persistence.
  */
-export const getOrCreateThread = async (phone: string, name: string) => {
-  const customer_id = await resolveCustomerId(phone);
+export const linkCustomerToThreads = async (phone: string, customer_id: string) => {
+  const candidates = getPhoneLookupCandidates(phone);
+  if (candidates.length === 0 || !customer_id) return;
 
-  // Try to find an existing thread — prefer customer_id lookup, fall back to phone snapshot
+  await prisma.whatsAppThread.updateMany({
+    where: {
+      customer_phone: { in: candidates },
+      customer_id: null,
+    },
+    data: { customer_id },
+  });
+};
+
+/**
+ * Gets an existing open/assigned thread by customer_id (preferred) or normalized phone (fallback).
+ * Auto-reopens a RESOLVED thread if a new inbound message arrives and backfills customer_id if missing.
+ */
+export const getOrCreateThread = async (phone: string, _name: string) => {
+  const customer_id = await resolveCustomerId(phone);
+  const candidates = getPhoneLookupCandidates(phone);
+
+  // Try to find an existing thread — prefer customer_id lookup, fall back to normalized phone match
   let thread = customer_id
     ? await prisma.whatsAppThread.findFirst({
-        where: { customer_id },
+        where: {
+          OR: [
+            { customer_id },
+            { customer_phone: { in: candidates } }
+          ]
+        },
         orderBy: { last_message_at: 'desc' }
       })
     : await prisma.whatsAppThread.findFirst({
-        where: { customer_phone: phone },
+        where: { customer_phone: { in: candidates } },
         orderBy: { last_message_at: 'desc' }
       });
 
   if (thread) {
+    const updateData: any = {};
     // Auto-reopen resolved threads when a new message arrives (Zendesk/Freshdesk behavior)
     if (thread.status === ThreadStatus.RESOLVED) {
+      updateData.status = ThreadStatus.OPEN;
+      updateData.last_message_at = new Date();
+    }
+    if (!thread.customer_id && customer_id) {
+      updateData.customer_id = customer_id;
+    }
+
+    if (Object.keys(updateData).length > 0) {
       thread = await prisma.whatsAppThread.update({
         where: { id: thread.id },
-        data: { status: ThreadStatus.OPEN, last_message_at: new Date() }
+        data: updateData
       });
-      logger.info(`[WhatsAppService] Thread ${thread.id} re-opened on new inbound message.`);
+      if (updateData.status === ThreadStatus.OPEN) {
+        logger.info(`[WhatsAppService] Thread ${thread.id} re-opened on new inbound message.`);
+      }
     }
     return thread;
   }
@@ -100,7 +139,8 @@ export const saveInboundMessage = async (
 export const saveOutboundMessage = async (
   thread_id: string,
   body: string,
-  sent_by: string
+  sent_by: string,
+  meta_message_id?: string
 ) => {
   const [message] = await prisma.$transaction([
     prisma.whatsAppMessage.create({
@@ -109,7 +149,8 @@ export const saveOutboundMessage = async (
         direction: MessageDirection.OUTBOUND,
         body,
         status: MessageStatus.SENT,
-        sent_by
+        sent_by,
+        meta_message_id: meta_message_id ?? null
       }
     }),
     prisma.whatsAppThread.update({

@@ -82,7 +82,12 @@ export const sendMessage = async (req: Request, res: Response, next: NextFunctio
     );
 
     const meta_message_id: string | undefined = metaResponse.data?.messages?.[0]?.id;
-    const message = await whatsappService.saveOutboundMessage(threadId, body.trim(), agent.id);
+    const message = await whatsappService.saveOutboundMessage(
+      threadId,
+      body.trim(),
+      agent.id,
+      meta_message_id
+    );
     logger.info(`[WhatsAppInbox] Agent ${agent.id} sent message to thread ${threadId}`);
 
     res.json({ success: true, message, meta_message_id });

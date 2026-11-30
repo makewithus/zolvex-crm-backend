@@ -15,12 +15,13 @@
 
 import { Request, Response } from 'express';
 import * as crypto from 'crypto';
+import { PrismaClient } from '@prisma/client';
 import * as leadService from '../services/lead.service';
 import { logger } from '../utils/logger';
+import { getPhoneLookupCandidates } from '../utils/phone.util';
+import { resolveSystemUserId } from '../utils/systemUser.util';
 
-// The system user ID used for webhook-created leads (must exist in the DB)
-// Set WEBHOOK_SYSTEM_USER_ID in .env, or fall back to a known admin UUID
-const SYSTEM_USER_ID = process.env.WEBHOOK_SYSTEM_USER_ID || 'system';
+const prisma = new PrismaClient();
 
 /**
  * POST /api/v1/webhook/lead
@@ -36,13 +37,18 @@ export const receiveWebsiteLead = async (req: Request, res: Response) => {
   res.status(200).json({ received: true });
 
   try {
-    // Verify secret
-    const incomingSecret = req.headers['x-webhook-secret'] as string;
+    // Verify secret safely (constant-time comparison with explicit length guard)
+    const incomingSecret = (req.headers['x-webhook-secret'] as string) || '';
     const expectedSecret = process.env.WEBSITE_WEBHOOK_SECRET || '';
-    if (!incomingSecret || !crypto.timingSafeEqual(
-      Buffer.from(incomingSecret),
-      Buffer.from(expectedSecret)
-    )) {
+    const incomingBuf = Buffer.from(incomingSecret, 'utf8');
+    const expectedBuf = Buffer.from(expectedSecret, 'utf8');
+
+    if (
+      !incomingSecret ||
+      !expectedSecret ||
+      incomingBuf.length !== expectedBuf.length ||
+      !crypto.timingSafeEqual(incomingBuf, expectedBuf)
+    ) {
       logger.warn('[WebhookLead] Invalid webhook secret — request rejected');
       return;
     }
@@ -54,14 +60,30 @@ export const receiveWebsiteLead = async (req: Request, res: Response) => {
       return;
     }
 
-    await leadService.createLead({
-      phone,
+    const systemUserId = await resolveSystemUserId(prisma);
+    if (!systemUserId) {
+      logger.error('[WebhookLead] No active system user available to attribute lead ownership.');
+      return;
+    }
+
+    const phoneCandidates = getPhoneLookupCandidates(String(phone));
+    const existingCustomer = await prisma.customer.findFirst({
+      where: { phone: { in: phoneCandidates } },
+      orderBy: { created_at: 'asc' },
+      select: { phone: true },
+    });
+
+    const lead = await leadService.createLead({
+      phone: existingCustomer?.phone || String(phone).trim(),
       name: name || null,
       source: 'WebsiteForm',
       city_id: city_id || null,
       service_id: service_id || null,
-      notes: message || null,
-    }, SYSTEM_USER_ID);
+    }, systemUserId);
+
+    if (message && typeof message === 'string' && message.trim()) {
+      await leadService.createLeadNote(lead.id, `Website Form: ${message.trim()}`, systemUserId);
+    }
 
     logger.info(`[WebhookLead] Lead created for phone ${phone} from WebsiteForm`);
   } catch (err: any) {

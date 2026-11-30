@@ -19,6 +19,18 @@ class EventBus {
   }
 
   /**
+   * Publishes an event to the EventBus and awaits all registered async listeners sequentially.
+   * Individual listener errors are caught by the subscribe wrapper so one failing listener
+   * never prevents others from executing.
+   */
+  public async publishAsync<T = any>(eventName: string, payload: T): Promise<void> {
+    const listeners = this.emitter.rawListeners(eventName) as Array<(payload: T) => any>;
+    for (const listener of listeners) {
+      await listener(payload);
+    }
+  }
+
+  /**
    * Subscribes to an event on the EventBus.
    * @param eventName The name of the event to listen for
    * @param listener The callback to execute when the event occurs

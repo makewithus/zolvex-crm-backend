@@ -14,6 +14,12 @@ class EventBus {
         // In production, this can be swapped to push to Redis/Kafka
         this.emitter.emit(eventName, payload);
     }
+    async publishAsync(eventName, payload) {
+        const listeners = this.emitter.rawListeners(eventName);
+        for (const listener of listeners) {
+            await listener(payload);
+        }
+    }
     /**
      * Subscribes to an event on the EventBus.
      * @param eventName The name of the event to listen for
