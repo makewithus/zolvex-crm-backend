@@ -4,10 +4,9 @@ import * as leadService from '../services/lead.service';
 import * as metaAttribution from '../services/metaAttribution.service';
 import * as whatsappService from '../services/whatsapp.service';
 import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { getPhoneLookupCandidates } from '../utils/phone.util';
 import { resolveSystemUserId } from '../utils/systemUser.util';
-
-const prisma = new PrismaClient();
 
 export interface WhatsAppMessageReceivedPayload {
   phone: string;

@@ -1,9 +1,8 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
 import axios from 'axios';
 import * as crypto from 'crypto';
 import { logger } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 /**
  * Meta Conversions API (CAPI) Service

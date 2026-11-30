@@ -1,10 +1,8 @@
 import { Request, Response } from 'express';
 import { ComplaintService } from '../services/complaint.service';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { createComplaintSchema, assignComplaintSchema, resolveComplaintSchema, escalateComplaintSchema, closeComplaintSchema } from '../validations/complaint.validation';
 import { logger } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 export class ComplaintController {
   

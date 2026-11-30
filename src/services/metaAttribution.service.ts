@@ -1,8 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import axios from 'axios';
 import { logger } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 /**
  * Meta Click-to-WhatsApp Attribution Service

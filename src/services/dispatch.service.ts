@@ -1,10 +1,9 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import * as jobService from './job.service';
 import { checkAvailability } from './technician-availability.service';
 import { eventBus } from '../events/eventBus';
-
-const prisma = new PrismaClient();
 
 /**
  * DispatchService

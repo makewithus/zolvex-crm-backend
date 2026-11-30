@@ -1,8 +1,7 @@
-import { PrismaClient, Prisma, InvoiceStatus, PaymentStatus } from '@prisma/client';
+import { Prisma, InvoiceStatus, PaymentStatus } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import { addDays } from 'date-fns';
-
-const prisma = new PrismaClient();
 
 const formatInvoiceNumber = (date: Date, seq: number): string => {
   const yy = date.getFullYear().toString().slice(2);

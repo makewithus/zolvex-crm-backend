@@ -1,7 +1,6 @@
-import { PrismaClient, TaskPriority, NotificationChannel, AutomationStatus, NotificationStatus, FailureClassification } from '@prisma/client';
+import { TaskPriority, NotificationChannel, AutomationStatus, NotificationStatus, FailureClassification } from '@prisma/client';
+import prisma from '../lib/prisma';
 import os from 'os';
-
-const prisma = new PrismaClient();
 
 // Worker identity — stable for the lifetime of this process
 export const WORKER_ID = `worker-${process.pid}-${Math.round(Math.random() * 1000)}`;

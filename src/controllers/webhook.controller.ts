@@ -15,13 +15,11 @@
 
 import { Request, Response } from 'express';
 import * as crypto from 'crypto';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import * as leadService from '../services/lead.service';
 import { logger } from '../utils/logger';
 import { getPhoneLookupCandidates } from '../utils/phone.util';
 import { resolveSystemUserId } from '../utils/systemUser.util';
-
-const prisma = new PrismaClient();
 
 /**
  * POST /api/v1/webhook/lead

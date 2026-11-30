@@ -1,7 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
-
-const prisma = new PrismaClient();
 
 export const getAllPricingRules = async (filters: any = {}) => {
   const where: any = {};

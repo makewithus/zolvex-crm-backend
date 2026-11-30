@@ -4,10 +4,8 @@
  * Purely informational. Does NOT affect any business workflow.
  */
 
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
-
-const prisma = new PrismaClient();
 
 export interface CreateFeedbackInput {
   customer_id: string;

@@ -1,7 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
-
-const prisma = new PrismaClient();
 
 // Well-known setting keys — use these constants everywhere, never raw strings
 export const SETTING_KEYS = {

@@ -1,9 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import bcrypt from 'bcrypt';
 import { generateToken } from '../utils/jwt';
 import { AppError } from '../utils/AppError';
-
-const prisma = new PrismaClient();
 
 export const loginUser = async (phone: string, password: string) => {
   const user = await prisma.user.findUnique({

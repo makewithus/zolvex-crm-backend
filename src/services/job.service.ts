@@ -1,11 +1,10 @@
-import { PrismaClient, JobStatus, Prisma, JobPriority, JobFailureReason } from '@prisma/client';
+import { JobStatus, Prisma, JobPriority, JobFailureReason } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import * as invoiceService from './invoice.service';
 import { generateAndUploadInvoicePdf } from './invoicePdf.service';
 import { env } from '../config/env';
 import { eventBus } from '../events/eventBus';
-
-const prisma = new PrismaClient();
 
 const generateJobId = async (tx: Prisma.TransactionClient): Promise<string> => {
   // @ts-ignore

@@ -3,14 +3,13 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
-import { PrismaClient, MediaType, MediaCategory } from '@prisma/client';
+import { MediaType, MediaCategory } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import { logger } from '../utils/logger';
 import { PROVIDER_MODE } from '../config/env';
 import fs from 'fs';
 import path from 'path';
-
-const prisma = new PrismaClient();
 
 /**
  * MEDIA SERVICE — Phase 12A (R2 Migration)

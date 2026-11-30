@@ -18,12 +18,10 @@
  * Default: false (safe — streams as before).
  */
 
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { logger } from '../utils/logger';
 import * as settingsService from './settings.service';
-
-const prisma = new PrismaClient();
 
 function getR2Client(): S3Client {
   return new S3Client({

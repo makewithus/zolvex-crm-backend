@@ -20,13 +20,25 @@ class EventBus {
 
   /**
    * Publishes an event to the EventBus and awaits all registered async listeners sequentially.
-   * Individual listener errors are caught by the subscribe wrapper so one failing listener
-   * never prevents others from executing.
+   * By default, errors are caught by the subscribe wrapper so one failing listener
+   * never prevents others from executing. Pass `{ rethrow: true }` when the caller
+   * handles retry/failure semantics (e.g. CronSweeper).
    */
-  public async publishAsync<T = any>(eventName: string, payload: T): Promise<void> {
-    const listeners = this.emitter.rawListeners(eventName) as Array<(payload: T) => any>;
+  public async publishAsync<T = any>(
+    eventName: string,
+    payload: T,
+    options?: { rethrow?: boolean }
+  ): Promise<void> {
+    const listeners = this.emitter.rawListeners(eventName) as Array<
+      ((payload: T) => any) & { __rawListener?: (payload: T) => any }
+    >;
     for (const listener of listeners) {
-      await listener(payload);
+      if (options?.rethrow) {
+        const rawFn = listener.__rawListener || listener;
+        await rawFn(payload);
+      } else {
+        await listener(payload);
+      }
     }
   }
 
@@ -36,14 +48,16 @@ class EventBus {
    * @param listener The callback to execute when the event occurs
    */
   public subscribe<T = any>(eventName: string, listener: (payload: T) => void | Promise<void>): void {
-    this.emitter.on(eventName, async (payload: T) => {
+    const wrapped = async (payload: T) => {
       try {
         await listener(payload);
       } catch (error) {
         // We catch all errors in event listeners so they NEVER crash the main event loop
         console.error(`[EventBus] Error in listener for event '${eventName}':`, error);
       }
-    });
+    };
+    (wrapped as any).__rawListener = listener;
+    this.emitter.on(eventName, wrapped);
   }
 
   /**

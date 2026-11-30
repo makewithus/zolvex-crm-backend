@@ -2,6 +2,7 @@ import axios, { AxiosError } from 'axios';
 import { NotificationProvider, RenderedMessage, DeliveryResult } from './NotificationProvider.interface';
 import { NotificationChannel } from '@prisma/client';
 import { logger } from '../utils/logger';
+import { normalizeToE164 } from '../utils/phone.util';
 
 /**
  * META WHATSAPP PROVIDER — Sprint 10.2 (Sandbox/Test)
@@ -35,13 +36,13 @@ export class MetaWhatsAppProvider implements NotificationProvider {
   }
 
   /**
-   * Validates E.164 phone number format strictly — no spaces allowed.
-   * Meta requires: +[country code][number], no spaces, no dashes.
-   * Upstream must provide clean numbers. Delivery layer never mutates the recipient.
+   * Validates recipient phone format using E.164 normalization.
+   * Accepts legacy 10-digit Indian numbers, 91-prefixed numbers, or +E.164 strings.
    */
   validate(recipient_id: string): boolean {
-    // Strict E.164: starts with +, 7–15 digits, NO spaces or other characters
-    return /^\+[1-9]\d{6,14}$/.test(recipient_id);
+    const normalized = normalizeToE164(recipient_id);
+    // Strict E.164 after normalization: starts with +, 7–15 digits
+    return /^\+[1-9]\d{6,14}$/.test(normalized);
   }
 
   async send(message: RenderedMessage): Promise<DeliveryResult> {
@@ -75,7 +76,7 @@ export class MetaWhatsAppProvider implements NotificationProvider {
      */
     const requestBody = {
       messaging_product: 'whatsapp',
-      to: message.to.replace(/\s/g, ''),  // Ensure no spaces
+      to: normalizeToE164(message.to) || message.to.replace(/\s/g, ''),
       type: 'text',
       text: { body: message.body }
       // Production upgrade path (uncomment when templates are approved):
@@ -106,7 +107,7 @@ export class MetaWhatsAppProvider implements NotificationProvider {
       return {
         success: true,
         provider_message_id: msgId,
-        provider_request_id: response.headers['x-fb-trace-id'] ?? undefined,
+        provider_request_id: response.headers?.['x-fb-trace-id'] ?? undefined,
         http_status: response.status,
         duration_ms: Date.now() - start,
         is_permanent_failure: false

@@ -16,11 +16,10 @@
  *   Quote.Expired  → published by future cron (Sprint 11.2+)
  */
 
-import { PrismaClient, QuoteStatus } from '@prisma/client';
+import { QuoteStatus } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { Decimal } from '@prisma/client/runtime/library';
 import { eventBus } from '../events/eventBus';
-
-const prisma = new PrismaClient();
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

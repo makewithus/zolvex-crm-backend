@@ -1,10 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import * as invoiceService from '../services/invoice.service';
 import * as settingsService from '../services/settings.service';
-
-const prisma = new PrismaClient();
 
 const assertInvoiceCityAccess = (user: any, cityId?: string | null) => {
   if (user?.role === 'City Manager' && (!user.cityId || cityId !== user.cityId)) {

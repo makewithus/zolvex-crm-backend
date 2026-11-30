@@ -1,11 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
-import { PrismaClient, ThreadStatus } from '@prisma/client';
+import { ThreadStatus } from '@prisma/client';
+import prisma from '../lib/prisma';
 import * as whatsappService from '../services/whatsapp.service';
 import { AppError } from '../utils/AppError';
 import axios from 'axios';
 import { logger } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 /**
  * GET /api/v1/whatsapp/threads

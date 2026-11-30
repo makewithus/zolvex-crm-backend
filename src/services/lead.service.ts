@@ -1,8 +1,7 @@
-import { PrismaClient, LeadStatus, Prisma } from '@prisma/client';
+import { LeadStatus, Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import { eventBus } from '../events/eventBus';
-
-const prisma = new PrismaClient();
 
 const ALLOWED_TRANSITIONS: Record<LeadStatus, LeadStatus[]> = {
   New: ['Contacted', 'Qualified', 'Lost'],

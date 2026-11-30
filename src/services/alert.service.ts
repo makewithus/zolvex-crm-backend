@@ -1,6 +1,5 @@
-import { PrismaClient, ComplaintStatus, LeadStatus, InvoiceStatus, PaymentStatus, ExpenseStatus } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { ComplaintStatus, LeadStatus, InvoiceStatus, PaymentStatus, ExpenseStatus } from '@prisma/client';
+import prisma from '../lib/prisma';
 
 export const getAlertsSummary = async (user: any) => {
   const role = user?.role || '';

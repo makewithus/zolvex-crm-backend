@@ -1,10 +1,9 @@
-import { PrismaClient, NotificationChannel } from '@prisma/client';
+import { NotificationChannel } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { logger } from '../utils/logger';
 import { templateRenderer } from './TemplateRenderer';
 import { getProvider, getBreaker, healthRegistry } from './registry';
 import { incrementMetric, logExecution, WORKER_ID, HOSTNAME } from '../services/automation.service';
-
-const prisma = new PrismaClient();
 
 /**
  * DELIVERY SERVICE

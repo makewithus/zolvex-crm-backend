@@ -9,10 +9,9 @@
  * Status lifecycle: Draft → Submitted → Approved / Rejected
  */
 
-import { PrismaClient, ExpenseCategory, ExpenseStatus } from '@prisma/client';
+import { ExpenseCategory, ExpenseStatus } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
-
-const prisma = new PrismaClient();
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

@@ -1,9 +1,7 @@
 import { eventBus } from '../events/eventBus';
 import { logger } from '../utils/logger';
 import { enqueueNotification, hasExecutionSucceeded, logExecution } from '../services/automation.service';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '../lib/prisma';
 
 export const registerComplaintAutomations = () => {
   logger.info('[Automations] Registering Complaint Automations...');
@@ -17,8 +15,13 @@ export const registerComplaintAutomations = () => {
     }
 
     try {
-      const complaint = await prisma.complaint.findUnique({
-        where: { id: payload.complaint_id },
+      const complaint = await prisma.complaint.findFirst({
+        where: {
+          OR: [
+            { id: payload.complaint_id },
+            { complaint_id: payload.complaint_id },
+          ],
+        },
         include: { customer: true }
       });
 
@@ -32,7 +35,7 @@ export const registerComplaintAutomations = () => {
         template_code,
         payload_version: '1.0',
         payload: {
-          customer_name: complaint.customer.name,
+          customer_name: complaint.customer.name || 'Customer',
           complaint_id: complaint.complaint_id,
           status: complaint.status,
           subject: complaint.subject

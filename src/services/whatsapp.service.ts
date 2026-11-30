@@ -1,8 +1,7 @@
-import { PrismaClient, ThreadStatus, MessageDirection, MessageStatus } from '@prisma/client';
+import { ThreadStatus, MessageDirection, MessageStatus } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { logger } from '../utils/logger';
 import { getPhoneLookupCandidates } from '../utils/phone.util';
-
-const prisma = new PrismaClient();
 
 /**
  * WhatsApp Inbox Service

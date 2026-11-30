@@ -1,8 +1,7 @@
-import { PrismaClient, Prisma, PaymentMethod } from '@prisma/client';
+import { Prisma, PaymentMethod } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import { eventBus } from '../events/eventBus';
-
-const prisma = new PrismaClient();
 
 const formatReceiptNumber = (date: Date, seq: number): string => {
   const yy = date.getFullYear().toString().slice(2);

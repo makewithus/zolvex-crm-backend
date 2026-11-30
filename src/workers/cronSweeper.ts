@@ -1,10 +1,8 @@
 import cron from 'node-cron';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { logger } from '../utils/logger';
 import { eventBus } from '../events/eventBus';
 import { WORKER_ID, logExecution } from '../services/automation.service';
-
-const prisma = new PrismaClient();
 
 // Lock expiry window: tasks locked longer than this are considered abandoned (worker crashed)
 const LOCK_EXPIRY_MINUTES = 10;
@@ -64,7 +62,7 @@ const unlockStaleTasks = async () => {
  * On failure: releases the lock so the next sweep can retry.
  * On max attempts exceeded: moves to FAILED log and deletes the task permanently.
  */
-const processScheduledTasks = async () => {
+export const processScheduledTasks = async () => {
   const pendingTasks = await prisma.scheduledTask.findMany({
     where: {
       scheduled_for: { lte: new Date() },
@@ -124,9 +122,9 @@ const processScheduledTasks = async () => {
     try {
       logger.info(`[CronSweeper] [${WORKER_ID}] Executing: ${task.task_name} | ref: ${reference}`);
 
-      // Dispatch to event bus so the registered handler does the real work.
+      // Dispatch to event bus and await completion so failures release the lock and retry.
       // The API thread is NEVER involved in this execution path.
-      eventBus.publish(`ScheduledTask.${task.task_name}`, task);
+      await eventBus.publishAsync(`ScheduledTask.${task.task_name}`, task, { rethrow: true });
 
       // Record the successful execution
       await logExecution({

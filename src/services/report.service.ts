@@ -1,7 +1,6 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { startOfDay, endOfDay, parseISO } from 'date-fns';
-
-const prisma = new PrismaClient();
 
 export interface ReportFilters {
   start_date?: string;

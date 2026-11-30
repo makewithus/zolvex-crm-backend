@@ -1,6 +1,4 @@
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '../lib/prisma';
 
 export const globalSearch = async (query: string, user?: { id?: string; role?: string; cityId?: string }) => {
   const q = query.trim();

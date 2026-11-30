@@ -1,10 +1,8 @@
 import { eventBus } from '../events/eventBus';
 import { logger } from '../utils/logger';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import * as metaAttribution from '../services/metaAttribution.service';
 import * as metaCapi from '../services/metaCapi.service';
-
-const prisma = new PrismaClient();
 
 /**
  * Meta CAPI Automations

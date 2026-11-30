@@ -1,9 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import { startOfDay, addDays, getHours } from 'date-fns';
 import { BUSINESS_HOURS } from '../config/business-hours';
-
-const prisma = new PrismaClient();
 
 export const checkAvailability = async (
   userId: string,

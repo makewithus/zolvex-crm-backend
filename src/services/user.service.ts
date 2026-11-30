@@ -1,8 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import bcrypt from 'bcrypt';
 import { AppError } from '../utils/AppError';
-
-const prisma = new PrismaClient();
 
 const CITY_MANAGER_MANAGED_ROLES = ['Field Staff', 'Support Agent', 'Technician'];
 

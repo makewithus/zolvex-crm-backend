@@ -1,12 +1,11 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../utils/AppError';
 import { BUSINESS_HOURS } from '../config/business-hours';
 import { checkAvailability } from './technician-availability.service';
 import { eventBus } from '../events/eventBus';
 import { calculateGST } from '../utils/gst.util';
 import { getCompanyRegisteredState } from './settings.service';
-
-const prisma = new PrismaClient();
 
 function validateSlot(slot?: string) {
   if (!slot) return;

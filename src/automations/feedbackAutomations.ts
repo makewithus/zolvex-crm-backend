@@ -1,9 +1,7 @@
 import { eventBus } from '../events/eventBus';
 import { logger } from '../utils/logger';
 import { enqueueNotification, hasExecutionSucceeded, logExecution } from '../services/automation.service';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '../lib/prisma';
 
 export const registerFeedbackAutomations = () => {
   logger.info('[Automations] Registering Feedback Automations...');
@@ -32,7 +30,7 @@ export const registerFeedbackAutomations = () => {
         template_code: 'FEEDBACK_REQUEST',
         payload_version: '1.0',
         payload: {
-          customer_name: job.booking.customer.name,
+          customer_name: job.booking.customer.name || job.booking.customer_name || 'Customer',
           service_name: job.booking.service_name,
           job_id: job.job_id
         }

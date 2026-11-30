@@ -1,7 +1,6 @@
-import { PrismaClient, ComplaintStatus, ComplaintPriority } from '@prisma/client';
+import { ComplaintStatus, ComplaintPriority } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { eventBus } from '../events/eventBus';
-
-const prisma = new PrismaClient();
 
 export interface CreateComplaintInput {
   customer_id: string;

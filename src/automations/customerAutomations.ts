@@ -1,10 +1,8 @@
 import { eventBus } from '../events/eventBus';
 import { scheduleTask, enqueueNotification, logExecution, hasExecutionSucceeded } from '../services/automation.service';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { logger } from '../utils/logger';
 import { addHours, subHours } from 'date-fns';
-
-const prisma = new PrismaClient();
 
 /**
  * AUTOMATION REGISTRY — Sprint 9.2: Customer Automations
@@ -60,7 +58,7 @@ export const registerCustomerAutomations = () => {
           template_code: 'BOOKING_CONFIRMED',
           payload_version: '1.0',
           payload: {
-            customer_name: booking.customer.name,
+            customer_name: booking.customer.name || booking.customer_name || 'Customer',
             service_name: booking.service_name,
             scheduled_date: booking.scheduled_date
           }
@@ -155,7 +153,7 @@ export const registerCustomerAutomations = () => {
       template_code: 'BOOKING_REMINDER_24H',
       payload_version: '1.0',
       payload: {
-        customer_name: booking.customer_name,
+        customer_name: booking.customer_name || 'Customer',
         service_name: booking.service_name,
         scheduled_date: booking.scheduled_date
       }
@@ -211,7 +209,7 @@ export const registerCustomerAutomations = () => {
           template_code: 'INVOICE_OVERDUE_REMINDER',
           payload_version: '1.0',
           payload: {
-            customer_name: invoice.customer_name,
+            customer_name: invoice.customer_name || 'Customer',
             invoice_number: invoice.invoice_number,
             balance_due: invoice.balance_due,
             due_date: invoice.due_date
@@ -280,7 +278,7 @@ export const registerCustomerAutomations = () => {
         template_code: 'PAYMENT_RECEIPT',
         payload_version: '1.0',
         payload: {
-          customer_name: payment.customer.name,
+          customer_name: payment.customer.name || 'Customer',
           payment_number: payment.payment_number,
           amount: payment.amount,
           invoice_number: payment.invoice.invoice_number,

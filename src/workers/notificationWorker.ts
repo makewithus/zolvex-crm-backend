@@ -1,11 +1,9 @@
 import cron from 'node-cron';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { logger } from '../utils/logger';
 import { deliveryService } from '../providers/DeliveryService';
 import { getProvider, healthRegistry } from '../providers/registry';
 import { WORKER_ID } from '../services/automation.service';
-
-const prisma = new PrismaClient();
 
 const BATCH_SIZE = parseInt(process.env.NOTIFICATION_WORKER_BATCH_SIZE || '20', 10);
 const STALE_PROCESSING_MINUTES = 5; // Auto-release PROCESSING rows older than this

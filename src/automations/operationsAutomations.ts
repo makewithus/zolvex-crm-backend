@@ -1,10 +1,8 @@
 import { eventBus } from '../events/eventBus';
 import { scheduleTask, enqueueNotification, logExecution, hasExecutionSucceeded } from '../services/automation.service';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { logger } from '../utils/logger';
 import { addMinutes, addHours } from 'date-fns';
-
-const prisma = new PrismaClient();
 
 export const registerOperationsAutomations = () => {
   logger.info('[Automations] Registering Sprint 9.3 operations automation handlers...');
@@ -42,7 +40,7 @@ export const registerOperationsAutomations = () => {
         payload: {
           technician_name: job.assignedUser.name,
           job_id: job.job_id,
-          customer_name: job.booking.customer_name,
+          customer_name: job.booking.customer_name || 'Customer',
           scheduled_start: job.scheduled_start,
           address: `${job.booking.address_line_1}, ${job.booking.city_name}`
         }

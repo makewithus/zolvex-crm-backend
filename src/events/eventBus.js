@@ -14,10 +14,16 @@ class EventBus {
         // In production, this can be swapped to push to Redis/Kafka
         this.emitter.emit(eventName, payload);
     }
-    async publishAsync(eventName, payload) {
+    async publishAsync(eventName, payload, options) {
         const listeners = this.emitter.rawListeners(eventName);
         for (const listener of listeners) {
-            await listener(payload);
+            if (options?.rethrow) {
+                const rawFn = listener.__rawListener || listener;
+                await rawFn(payload);
+            }
+            else {
+                await listener(payload);
+            }
         }
     }
     /**
@@ -26,7 +32,7 @@ class EventBus {
      * @param listener The callback to execute when the event occurs
      */
     subscribe(eventName, listener) {
-        this.emitter.on(eventName, async (payload) => {
+        const wrapped = async (payload) => {
             try {
                 await listener(payload);
             }
@@ -34,7 +40,9 @@ class EventBus {
                 // We catch all errors in event listeners so they NEVER crash the main event loop
                 console.error(`[EventBus] Error in listener for event '${eventName}':`, error);
             }
-        });
+        };
+        wrapped.__rawListener = listener;
+        this.emitter.on(eventName, wrapped);
     }
     /**
      * Removes a subscription from the EventBus.
