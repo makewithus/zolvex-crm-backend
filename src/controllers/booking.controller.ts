@@ -57,10 +57,14 @@ export const createBooking = async (req: any, res: Response) => {
 };
 
 export const convertLeadToBooking = async (req: any, res: Response) => {
-  if (req.user?.role === 'City Manager' && (!req.user.cityId || (req.body.city_id && req.body.city_id !== req.user.cityId))) {
-    throw new AppError('Forbidden: Cannot convert booking outside your city', 403);
+  let allowedCityId: string | undefined;
+  if (req.user?.role === 'City Manager') {
+    if (!req.user.cityId) {
+      throw new AppError('Forbidden: Cannot convert booking outside your city', 403);
+    }
+    allowedCityId = req.user.cityId;
   }
-  const booking = await bookingService.convertLeadToBooking(req.params.leadId, req.body, req.user!.id);
+  const booking = await bookingService.convertLeadToBooking(req.params.leadId, req.body, req.user!.id, allowedCityId);
   res.status(201).json({ status: 'success', data: booking });
 };
 

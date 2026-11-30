@@ -96,7 +96,12 @@ export const getBookingById = async (id: string) => {
 };
 
 // Core atomic conversion logic
-export const convertLeadToBooking = async (leadId: string, bookingData: any, userId: string) => {
+export const convertLeadToBooking = async (
+  leadId: string,
+  bookingData: any,
+  userId: string,
+  allowedCityId?: string
+) => {
   validateSlot(bookingData.slot);
 
   // Pre-fetch global setting outside of the transaction to avoid connection pool deadlocks
@@ -110,11 +115,14 @@ export const convertLeadToBooking = async (leadId: string, bookingData: any, use
     });
 
     if (!lead) throw new AppError('Lead not found', 404);
+    if (allowedCityId && lead.city_id && lead.city_id !== allowedCityId) {
+      throw new AppError('Forbidden: Cannot convert booking outside your city', 403);
+    }
     if (lead.status === 'Booked') throw new AppError('Lead is already booked', 400);
     if (lead.status === 'Lost') throw new AppError('Cannot convert a lost lead', 400);
     if (!lead.service_id) throw new AppError('Please edit the Lead and assign a Service before converting to a Booking.', 400);
     if (!lead.city_id) throw new AppError('Please edit the Lead and assign a City before converting to a Booking.', 400);
-    
+
     // Check for existing booking on this lead
     const existingBooking = await tx.booking.findUnique({ where: { lead_id: leadId } });
     if (existingBooking) throw new AppError('A booking already exists for this lead', 400);
@@ -181,10 +189,10 @@ export const convertLeadToBooking = async (leadId: string, bookingData: any, use
         pricing_rule_id: pricingRule.id,
         scheduled_date: new Date(bookingData.scheduled_date),
         slot: bookingData.slot,
-        
+
         customer_name: lead.customer.name,
         customer_phone: lead.customer.phone,
-        
+
         address_line_1: bookingData.address_line_1,
         address_line_2: bookingData.address_line_2,
         area: bookingData.area,
@@ -195,9 +203,9 @@ export const convertLeadToBooking = async (leadId: string, bookingData: any, use
         country: bookingData.country,
         latitude: bookingData.latitude,
         longitude: bookingData.longitude,
-        
+
         service_name: lead.service!.name,
-        
+
         base_price: pricingRule.base_price,
         discount: 0,
         cgst_percent: gst1.cgst_percent,
@@ -208,10 +216,10 @@ export const convertLeadToBooking = async (leadId: string, bookingData: any, use
         igst_amount: gst1.igst_amount,
         tax: gst1.total_tax,
         final_amount: pricingRule.base_price + gst1.total_tax,
-        
+
         notes: bookingData.notes,
         special_instructions: bookingData.special_instructions,
-        
+
         created_by: userId,
         status: 'Pending',
       }
@@ -419,7 +427,7 @@ export const updateBookingStatus = async (id: string, newStatus: string, userId:
     }
 
     const updateData: any = { status: newStatus, updated_by: userId };
-    
+
     // Lifecycle timestamps
     if (newStatus === 'Confirmed') updateData.confirmed_at = new Date();
     if (newStatus === 'Scheduled') updateData.scheduled_at = new Date();
@@ -460,7 +468,7 @@ export const rescheduleBooking = async (id: string, data: any, userId: string) =
     }
 
     const newDate = new Date(data.scheduled_date);
-    
+
     const linkedJob = (booking as any).job;
     const isLinkedJobActive = linkedJob && !['Cancelled', 'Completed'].includes(linkedJob.status);
 

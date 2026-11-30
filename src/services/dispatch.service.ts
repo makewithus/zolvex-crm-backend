@@ -86,9 +86,17 @@ export const assignTechnician = async (
   });
 
   // 4. Upward sync to Booking
+  const bookingUpdateData: Prisma.BookingUpdateInput = {
+    status: 'Assigned',
+    updated_by: assignedByUserId,
+  };
+  if (!job.booking.assigned_at) {
+    bookingUpdateData.assigned_at = new Date();
+  }
+
   await db.booking.update({
     where: { id: job.booking_id },
-    data: { status: 'Assigned', updated_by: assignedByUserId }
+    data: bookingUpdateData,
   });
 
   await db.bookingHistory.create({
