@@ -271,7 +271,11 @@ export class ComplaintService {
             job_id: true,
             status: true,
             scheduled_start: true,
-            assignedUser: { select: { id: true, name: true } }
+            assignedUser: { select: { id: true, name: true } },
+            media: {
+              orderBy: { uploaded_at: 'asc' },
+              select: { id: true, type: true, category: true, url: true, uploaded_by: true, uploaded_at: true },
+            },
           }
         },
       },

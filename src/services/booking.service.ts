@@ -85,7 +85,18 @@ export const getBookingById = async (id: string) => {
       customer: true,
       service: true,
       city: true,
-      job: { select: { id: true, job_id: true, status: true, assigned_user_id: true } },
+      job: {
+        select: {
+          id: true,
+          job_id: true,
+          status: true,
+          assigned_user_id: true,
+          media: {
+            orderBy: { uploaded_at: 'asc' },
+            select: { id: true, type: true, category: true, url: true, uploaded_by: true, uploaded_at: true },
+          },
+        },
+      },
       assignedUser: { select: { id: true, name: true } },
       history: { orderBy: { changed_at: 'desc' } }
     }
@@ -481,33 +492,43 @@ export const rescheduleBooking = async (id: string, data: any, userId: string) =
       }
     }
 
+    const hasAssignedTech = Boolean(isLinkedJobActive && linkedJob.assigned_user_id);
+    const nextBookingStatus =
+      hasAssignedTech && booking.status !== 'Assigned' ? 'Assigned' : booking.status;
+
     // 2. Update Booking
     const updated = await tx.booking.update({
       where: { id },
-      data: { scheduled_date: newDate, slot: data.slot, updated_by: userId }
+      data: {
+        scheduled_date: newDate,
+        slot: data.slot,
+        ...(nextBookingStatus !== booking.status ? { status: nextBookingStatus } : {}),
+        updated_by: userId
+      }
     });
 
-    // 2. Create BookingHistory
+    // 3. Create BookingHistory
     await tx.bookingHistory.create({
       data: {
         booking_id: booking.id,
         from_status: booking.status,
-        to_status: booking.status, // Status unchanged — only date moved
+        to_status: nextBookingStatus,
         changed_by: userId
       }
     });
 
-    // 4. Sync linked Job if exists and not terminal
+    // 4. Sync linked Job if exists and not terminal; keep Assigned when a technician remains assigned
     if (isLinkedJobActive) {
+      const nextJobStatus = linkedJob.assigned_user_id ? 'Assigned' : 'Pending';
       await tx.job.update({
         where: { id: linkedJob.id },
-        data: { scheduled_start: newDate, status: 'Pending', updated_by: userId }
+        data: { scheduled_start: newDate, status: nextJobStatus, updated_by: userId }
       });
       await tx.jobHistory.create({
         data: {
           job_id: linkedJob.id,
           from_status: linkedJob.status,
-          to_status: 'Pending',
+          to_status: nextJobStatus,
           changed_by: userId,
           note: `Rescheduled via Booking ${booking.booking_id} to ${newDate.toISOString()}`
         }

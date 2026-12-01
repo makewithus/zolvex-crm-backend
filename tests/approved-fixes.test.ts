@@ -54,7 +54,9 @@ const originalLoad = (Module as any)._load;
 };
 
 const bookingController = require('../src/controllers/booking.controller');
+const bookingService = require('../src/services/booking.service');
 const dispatchService = require('../src/services/dispatch.service');
+const paymentController = require('../src/controllers/payment.controller');
 const whatsappService = require('../src/services/whatsapp.service');
 const whatsappInboxController = require('../src/controllers/whatsappInbox.controller');
 
@@ -540,5 +542,178 @@ test('WhatsApp inbox sendMessage normalizes 10-digit legacy phone numbers and st
     axios.post = origPost;
   }
 });
+
+test('rescheduleBooking preserves Assigned status when linked Job has an assigned technician and uses Pending only when unassigned', async () => {
+  const jobUpdates: any[] = [];
+  const jobHistories: any[] = [];
+  const bookingUpdates: any[] = [];
+  const bookingHistories: any[] = [];
+
+  currentPrismaMock = {
+    user: {
+      findUnique: async () => ({
+        id: 'tech-1',
+        is_active: true,
+        city_id: 'city-1',
+        role: { name: 'Field Staff' },
+      }),
+    },
+    staffAvailability: { findFirst: async () => null },
+    booking: {
+      findUnique: async () => ({
+        id: 'bk-1',
+        booking_id: 'BK-000100',
+        city_id: 'city-1',
+        status: 'Assigned',
+        job: {
+          id: 'job-1',
+          status: 'Assigned',
+          assigned_user_id: 'tech-1',
+          estimated_duration_minutes: 60,
+        },
+      }),
+      update: async (args: any) => {
+        bookingUpdates.push(args);
+        return { id: args.where.id, ...args.data };
+      },
+    },
+    bookingHistory: {
+      create: async (args: any) => {
+        bookingHistories.push(args);
+        return args;
+      },
+    },
+    job: {
+      findMany: async () => [],
+      update: async (args: any) => {
+        jobUpdates.push(args);
+        return { id: args.where.id, ...args.data };
+      },
+    },
+    jobHistory: {
+      create: async (args: any) => {
+        jobHistories.push(args);
+        return args;
+      },
+    },
+  };
+
+  // Case 1: Linked job already has tech-1 assigned -> remains Assigned, NOT reset to Pending
+  await bookingService.rescheduleBooking(
+    'bk-1',
+    { scheduled_date: '2026-12-04T04:30:00.000Z', slot: '10:00' },
+    'admin-1'
+  );
+
+  assert.equal(jobUpdates.length, 1);
+  assert.equal(jobUpdates[0].data.status, 'Assigned');
+  assert.equal(jobHistories[0].data.to_status, 'Assigned');
+  assert.equal(bookingUpdates[0].data.status, undefined);
+  assert.equal(bookingHistories[0].data.to_status, 'Assigned');
+
+  // Case 2: Linked job has no assigned technician -> remains Pending
+  jobUpdates.length = 0;
+  jobHistories.length = 0;
+  currentPrismaMock.booking.findUnique = async () => ({
+    id: 'bk-2',
+    booking_id: 'BK-000101',
+    city_id: 'city-1',
+    status: 'Pending',
+    job: {
+      id: 'job-2',
+      status: 'Pending',
+      assigned_user_id: null,
+      estimated_duration_minutes: 60,
+    },
+  });
+
+  await bookingService.rescheduleBooking(
+    'bk-2',
+    { scheduled_date: '2026-12-04T04:30:00.000Z', slot: '10:00' },
+    'admin-1'
+  );
+
+  assert.equal(jobUpdates.length, 1);
+  assert.equal(jobUpdates[0].data.status, 'Pending');
+  assert.equal(jobHistories[0].data.to_status, 'Pending');
+});
+
+test('downloadReceipt generates a structured PDF receipt buffer and enforces City Manager city isolation', async () => {
+  currentPrismaMock = {
+    systemSetting: {
+      findMany: async () => [
+        { key: 'company_name', value: 'Zolvex Home Services Pvt. Ltd.' },
+        { key: 'company_gstin', value: '27ABCDE1234F1Z5' },
+        { key: 'company_support_phone', value: '+91-9999999999' },
+      ],
+    },
+    payment: {
+      findUnique: async () => ({
+        id: 'pay-rcpt-1',
+        payment_number: 'RCPT-2612-0028',
+        amount: '200.00',
+        payment_method: 'UPI',
+        payment_status: 'Completed',
+        payment_date: new Date('2026-12-01T10:00:00.000Z'),
+        notes: 'Partial UPI settlement with multi-line confirmation reference',
+        user: { name: 'System Admin' },
+        customer: { name: 'Akshit', phone: '+917505371139' },
+        invoice: {
+          id: 'inv-1',
+          city_id: 'city-1',
+          invoice_number: 'INV-2612-0041',
+          issue_date: new Date('2026-12-01T08:00:00.000Z'),
+          service_name: 'Full House Cleaning',
+          customer_name: 'Akshit',
+          customer_phone: '+917505371139',
+          billing_address: 'MD Road, Kollam',
+          final_amount: '7670.00',
+          amount_paid: '5200.00',
+          balance_due: '2470.00',
+        },
+      }),
+    },
+  };
+
+  const headers: Record<string, string> = {};
+  let sentBody: Buffer | null = null;
+  const mockRes: any = {
+    setHeader(k: string, v: string) {
+      headers[k] = v;
+    },
+    send(body: Buffer) {
+      sentBody = body;
+      return this;
+    },
+  };
+
+  let errCaught: any = null;
+  await paymentController.downloadReceipt(
+    { params: { id: 'pay-rcpt-1' }, user: { id: 'admin-1', role: 'Super Admin' } } as any,
+    mockRes,
+    (err: any) => {
+      errCaught = err;
+    }
+  );
+
+  assert.equal(errCaught, null);
+  assert.equal(headers['Content-Type'], 'application/pdf');
+  assert.equal(headers['Content-Disposition'], 'attachment; filename=Receipt-RCPT-2612-0028.pdf');
+  assert.ok(Buffer.isBuffer(sentBody));
+  assert.equal((sentBody as Buffer).subarray(0, 5).toString('utf8'), '%PDF-');
+
+  // City Manager from a different city must still be blocked cleanly with 403
+  let forbiddenErr: any = null;
+  await paymentController.downloadReceipt(
+    { params: { id: 'pay-rcpt-1' }, user: { id: 'cm-2', role: 'City Manager', cityId: 'city-other' } } as any,
+    mockRes,
+    (err: any) => {
+      forbiddenErr = err;
+    }
+  );
+  assert.equal(forbiddenErr?.statusCode, 403);
+});
+
+
 
 
