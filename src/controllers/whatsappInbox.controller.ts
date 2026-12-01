@@ -5,6 +5,7 @@ import * as whatsappService from '../services/whatsapp.service';
 import { AppError } from '../utils/AppError';
 import axios from 'axios';
 import { logger } from '../utils/logger';
+import { normalizeToE164 } from '../utils/phone.util';
 
 /**
  * GET /api/v1/whatsapp/threads
@@ -68,12 +69,16 @@ export const sendMessage = async (req: Request, res: Response, next: NextFunctio
       return next(new AppError('WhatsApp API credentials not configured', 500));
     }
 
+    const recipientPhone =
+      normalizeToE164(thread.customer_phone).replace('+', '') ||
+      thread.customer_phone.replace(/\D/g, '');
+
     // Send via Meta Cloud API
     const metaResponse = await axios.post(
       `${apiBase}/${phoneNumberId}/messages`,
       {
         messaging_product: 'whatsapp',
-        to: thread.customer_phone.replace('+', ''),
+        to: recipientPhone,
         type: 'text',
         text: { body: body.trim() }
       },

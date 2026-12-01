@@ -241,12 +241,58 @@ export const getMessages = async (thread_id: string, page = 1, limit = 50) => {
 
 /**
  * Assigns a thread to an agent and sets status to ASSIGNED.
+ * Non-blockingly syncs `assigned_to` onto the customer's open Lead (non-Lost, non-Booked)
+ * so WhatsApp Inbox ownership and Leads Pipeline stay consistent.
  */
 export const assignThread = async (thread_id: string, user_id: string) => {
-  return prisma.whatsAppThread.update({
+  const thread = await prisma.whatsAppThread.update({
     where: { id: thread_id },
     data: { assigned_to: user_id, status: ThreadStatus.ASSIGNED }
   });
+
+  try {
+    const candidates = getPhoneLookupCandidates(thread.customer_phone);
+    let customerIds: string[] = thread.customer_id ? [thread.customer_id] : [];
+
+    if (candidates.length > 0) {
+      const matchedCustomers = await prisma.customer.findMany({
+        where: { phone: { in: candidates } },
+        select: { id: true }
+      });
+      customerIds = Array.from(new Set([...customerIds, ...matchedCustomers.map(c => c.id)]));
+    }
+
+    if (customerIds.length > 0) {
+      const openLead = await prisma.lead.findFirst({
+        where: {
+          customer_id: { in: customerIds },
+          status: { notIn: ['Lost', 'Booked'] }
+        },
+        orderBy: { created_at: 'desc' }
+      });
+
+      if (openLead) {
+        const previousAssignee = openLead.assigned_to;
+        if (previousAssignee !== user_id) {
+          await prisma.lead.update({
+            where: { id: openLead.id },
+            data: { assigned_to: user_id }
+          });
+          await prisma.leadNote.create({
+            data: {
+              lead_id: openLead.id,
+              note_text: 'WhatsApp conversation assigned in Inbox.',
+              created_by: user_id
+            }
+          });
+        }
+      }
+    }
+  } catch (syncErr: any) {
+    logger.warn(`[WhatsAppService] Failed to sync open lead assignment for thread ${thread_id}: ${syncErr.message}`);
+  }
+
+  return thread;
 };
 
 /**

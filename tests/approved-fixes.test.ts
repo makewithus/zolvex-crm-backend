@@ -55,6 +55,8 @@ const originalLoad = (Module as any)._load;
 
 const bookingController = require('../src/controllers/booking.controller');
 const dispatchService = require('../src/services/dispatch.service');
+const whatsappService = require('../src/services/whatsapp.service');
+const whatsappInboxController = require('../src/controllers/whatsappInbox.controller');
 
 const createMockRes = () => {
   const state: { statusCode: number; body: any } = { statusCode: 200, body: null };
@@ -430,4 +432,113 @@ test('FIX 2.5: Existing dispatch guards (OCC version mismatch and overlapping co
   assert.equal(txUpdates.length, 1);
   assert.ok(txUpdates[0].data.assigned_at instanceof Date);
 });
+
+test('WhatsApp assignThread syncs assigned_to and audit note onto open Lead non-blockingly', async () => {
+  const leadUpdates: any[] = [];
+  const leadNotes: any[] = [];
+  let capturedLeadWhere: any = null;
+
+  currentPrismaMock = {
+    whatsAppThread: {
+      update: async ({ where, data }: any) => ({
+        id: where.id,
+        customer_phone: '+917505371139',
+        customer_id: null,
+        assigned_to: data.assigned_to,
+        status: data.status,
+      }),
+    },
+    customer: {
+      findMany: async () => [{ id: 'cust-7505' }],
+    },
+    lead: {
+      findFirst: async ({ where }: any) => {
+        capturedLeadWhere = where;
+        return { id: 'lead-open-1', status: 'Contacted', assigned_to: null };
+      },
+      update: async (args: any) => {
+        leadUpdates.push(args);
+        return { id: args.where.id, ...args.data };
+      },
+    },
+    leadNote: {
+      create: async (args: any) => {
+        leadNotes.push(args);
+        return args;
+      },
+    },
+  };
+
+  const thread = await whatsappService.assignThread('thread-1', 'agent-1');
+  assert.equal(thread.status, 'ASSIGNED');
+  assert.equal(thread.assigned_to, 'agent-1');
+  assert.deepEqual(capturedLeadWhere.status, { notIn: ['Lost', 'Booked'] });
+  assert.deepEqual(leadUpdates[0], {
+    where: { id: 'lead-open-1' },
+    data: { assigned_to: 'agent-1' },
+  });
+  assert.equal(leadNotes.length, 1);
+  assert.equal(leadNotes[0].data.lead_id, 'lead-open-1');
+  assert.equal(leadNotes[0].data.created_by, 'agent-1');
+
+  // Non-blocking fallback when lead sync throws
+  currentPrismaMock.lead.findFirst = async () => {
+    throw new Error('transient DB glitch');
+  };
+  const resilientThread = await whatsappService.assignThread('thread-1', 'agent-2');
+  assert.equal(resilientThread.status, 'ASSIGNED');
+  assert.equal(resilientThread.assigned_to, 'agent-2');
+});
+
+test('WhatsApp inbox sendMessage normalizes 10-digit legacy phone numbers and stores meta_message_id', async () => {
+  const axios = require('axios');
+  const origPost = axios.post;
+  const postedPayloads: any[] = [];
+  const savedMessages: any[] = [];
+
+  process.env.META_ACCESS_TOKEN = 'test-token';
+  process.env.META_PHONE_NUMBER_ID = '1234567890';
+
+  axios.post = async (_url: string, data: any) => {
+    postedPayloads.push(data);
+    return { data: { messages: [{ id: 'wamid.inbox.1' }] } };
+  };
+
+  currentPrismaMock = {
+    whatsAppThread: {
+      findUnique: async () => ({ id: 'thread-legacy', customer_phone: '7505371139' }),
+      update: async ({ where, data }: any) => ({ id: where.id, ...data }),
+    },
+    whatsAppMessage: {
+      create: async ({ data }: any) => {
+        const msg = { id: 'msg-1', ...data };
+        savedMessages.push(msg);
+        return msg;
+      },
+    },
+  };
+
+  try {
+    const { res, state } = createMockRes();
+    await whatsappInboxController.sendMessage(
+      {
+        params: { id: 'thread-legacy' },
+        body: { body: 'Hello from inbox' },
+        user: { id: 'agent-1' },
+      } as any,
+      res,
+      (err: any) => {
+        if (err) throw err;
+      }
+    );
+
+    assert.equal(postedPayloads[0].to, '917505371139');
+    assert.equal(savedMessages[0].meta_message_id, 'wamid.inbox.1');
+    assert.equal(state.body.success, true);
+    assert.equal(state.body.meta_message_id, 'wamid.inbox.1');
+  } finally {
+    axios.post = origPost;
+  }
+});
+
 
